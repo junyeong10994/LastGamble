@@ -24,6 +24,7 @@ namespace LastGamble.Presentation
         [SerializeField] private Material smokeMaterial;
         [Tooltip("테이블 위 조명 (분위기·촛불 수에 따라 어두워진다)")]
         [SerializeField] private LampFlicker lamp;
+        [SerializeField] private AudioDirector audioDirector;
         [SerializeField] private Light playerGlow;
         [SerializeField] private Light opponentGlow;
         [SerializeField] private Light potGlow;
@@ -140,6 +141,7 @@ namespace LastGamble.Presentation
         {
             ItemView view = ItemView.Create(_objects, item, Tint);
             view.transform.SetPositionAndRotation(layout.Deck.position, Quaternion.identity);
+            Sound(a => a.PlayCandle());
             if (kept)
             {
                 _items[(int)seat].Add(view);
@@ -165,6 +167,7 @@ namespace LastGamble.Presentation
                 StartCoroutine(Tween.Move(view.transform, position + Vector3.up * 0.12f, Quaternion.Euler(0f, 90f, 0f), 0.35f));
             }
 
+            Sound(a => a.PlayItem(item));
             Color color = item == ItemType.Lighter ? new Color(1f, 0.75f, 0.35f) : item == ItemType.Cigarette ? new Color(1f, 0.45f, 0.15f) : new Color(1f, 0.12f, 0.08f);
             float intensity = item == ItemType.Bacchus ? 2.2f : 1.4f;
             Vector3 flashAt = item == ItemType.Bacchus ? layout.Community.position + Vector3.up * 0.4f : position + Vector3.up * 0.15f;
@@ -279,6 +282,7 @@ namespace LastGamble.Presentation
             yield return Tween.All(this,
                 FlyTo(player, layout.GetDrawSlot(Seat.Player), false),
                 FlyTo(opponent, layout.GetDrawSlot(Seat.Opponent), false));
+            Sound(a => a.PlayFlip());
             yield return Tween.All(this, player.Flip(true, flipTime), opponent.Flip(true, flipTime));
         }
 
@@ -294,6 +298,7 @@ namespace LastGamble.Presentation
         {
             CardView view = SpawnCard(card);
             yield return FlyTo(view, layout.Community, false);
+            Sound(a => a.PlayFlip());
             yield return view.Flip(true, flipTime);
         }
 
@@ -320,6 +325,11 @@ namespace LastGamble.Presentation
                 }
 
                 flips.Add(view.MoveTo(target, CardView.Orientation(slot.rotation, true), flipTime + 0.1f, 0.06f));
+            }
+
+            if (flips.Count > 0)
+            {
+                Sound(a => a.PlayFlip());
             }
 
             yield return Tween.All(this, flips);
@@ -365,7 +375,16 @@ namespace LastGamble.Presentation
 
         private IEnumerator FlyTo(CardView view, Transform slot, bool faceUp)
         {
+            Sound(a => a.PlayCard());
             return view.MoveTo(CardView.RestPosition(slot), CardView.Orientation(slot.rotation, faceUp), cardFlightTime, 0.08f);
+        }
+
+        private void Sound(System.Action<AudioDirector> play)
+        {
+            if (audioDirector != null)
+            {
+                play(audioDirector);
+            }
         }
 
         private Material GetFaceMaterial(Card card)
@@ -481,6 +500,7 @@ namespace LastGamble.Presentation
                 candle.Extinguish(_smoke);
             }
 
+            Sound(a => a.PlayExtinguish());
             if (lamp != null)
             {
                 lamp.Dip(0.2f);
@@ -489,11 +509,16 @@ namespace LastGamble.Presentation
             yield return new WaitForSeconds(0.5f);
         }
 
-        private static void RelightAll(List<CandleView> candles)
+        private void RelightAll(List<CandleView> candles)
         {
             foreach (CandleView candle in candles)
             {
                 candle.Relight();
+            }
+
+            if (candles.Count > 0)
+            {
+                Sound(a => a.PlayRelight());
             }
         }
 
@@ -505,6 +530,7 @@ namespace LastGamble.Presentation
             Vector3 target = layout.GetCandlePosition(seat, row.Count, row.Count + 1);
             candle.transform.SetPositionAndRotation(target + Vector3.up * 0.15f, Quaternion.identity);
             row.Add(candle);
+            Sound(a => a.PlayRelight());
             StartCoroutine(Flash(target + Vector3.up * 0.12f, new Color(1f, 0.75f, 0.35f), 1.6f, 0.8f));
             yield return AnimateCandles();
         }
@@ -589,8 +615,19 @@ namespace LastGamble.Presentation
         private IEnumerator AnimateCandles()
         {
             var moves = new List<IEnumerator>();
-            ForEachCandleTarget((candle, position) => moves.Add(Tween.Move(candle.transform, position, Quaternion.identity, candleMoveTime, 0.05f)));
+            ForEachCandleTarget((candle, position) =>
+            {
+                if ((candle.transform.position - position).sqrMagnitude > 0.000001f)
+                {
+                    moves.Add(Tween.Move(candle.transform, position, Quaternion.identity, candleMoveTime, 0.05f));
+                }
+            });
             UpdateGlow();
+            if (moves.Count > 0)
+            {
+                Sound(a => a.PlayCandle());
+            }
+
             yield return Tween.All(this, moves);
         }
 

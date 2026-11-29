@@ -581,7 +581,9 @@ namespace LastGamble.EditorTools
 
         private static void BuildTableView(GameArt art, SceneRefs refs)
         {
+            refs.Audio = Empty("Audio", null, Vector3.zero).AddComponent<AudioDirector>();
             var tableView = refs.Layout.gameObject.AddComponent<TableView>();
+            Wire(tableView, "audioDirector", refs.Audio);
             Wire(tableView, "layout", refs.Layout);
             Wire(tableView, "cardArt", art.CardArt);
             Wire(tableView, "cardFaceMaterial", art.CardFace);
@@ -608,6 +610,7 @@ namespace LastGamble.EditorTools
             Wire(match, "opponentView", refs.Opponent);
             Wire(match, "dealer", refs.Dealer);
             Wire(match, "dealerLines", LoadText(StoryDir + "/DealerLines.txt"));
+            Wire(match, "audioDirector", refs.Audio);
             refs.Match = match;
 
             var flow = systems.AddComponent<GameFlowManager>();
@@ -687,6 +690,7 @@ namespace LastGamble.EditorTools
             public ChoicePanel Choice;
             public ProfileUI Profiles;
             public TableView Table;
+            public AudioDirector Audio;
             public MatchController Match;
             public GameFlowManager Flow;
         }

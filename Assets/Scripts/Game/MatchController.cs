@@ -23,6 +23,7 @@ namespace LastGamble.Game
         [SerializeField] private OpponentView opponentView;
         [SerializeField] private DealerView dealer;
         [SerializeField] private TextAsset dealerLines;
+        [SerializeField] private AudioDirector audioDirector;
         [Tooltip("연출 대기 시간 배율 (작을수록 빠르다)")]
         [SerializeField] private float pace = 1f;
 
@@ -54,6 +55,29 @@ namespace LastGamble.Game
 
         /// <summary>진행 중인 승부의 상대.</summary>
         public OpponentId Opponent => _opponent;
+
+        public AudioDirector Audio => audioDirector;
+
+        /// <summary>사신 대사: 자막 + 낮게 왜곡된 짧은 소리 (음성 연기 없음, CLAUDE.md 6-5).</summary>
+        public IEnumerator SayDealer(string line, float hold)
+        {
+            if (audioDirector != null)
+            {
+                audioDirector.PlayDealerVoice();
+            }
+
+            return subtitle.Say(line, hold);
+        }
+
+        private void SayDealerAsync(string line, float hold)
+        {
+            if (audioDirector != null)
+            {
+                audioDirector.PlayDealerVoice();
+            }
+
+            subtitle.SayAsync(line, hold);
+        }
 
         public bool IsRunning { get; private set; }
 
@@ -97,16 +121,16 @@ namespace LastGamble.Game
             string opening = opponent == OpponentId.Reaper
                 ? Lines.GetRandom("reaper_start", "이제 나와 하자.")
                 : Lines.GetRandom("match_start", "다음 손님이군.");
-            yield return subtitle.Say(opening, 1.8f * pace);
+            yield return SayDealer(opening, 1.8f * pace);
             if (Match.Config.CommunityAfterSecondBetting)
             {
                 // 사신전 특수 규칙은 반칙이 아니라 공개된 규칙으로 안내한다 (CLAUDE.md 11-2)
-                yield return subtitle.Say(Lines.Get("reaper_rule", "내 판에서는 공용 카드를 마지막 베팅이 끝난 뒤에 연다."), 3f * pace);
+                yield return SayDealer(Lines.Get("reaper_rule", "내 판에서는 공용 카드를 마지막 베팅이 끝난 뒤에 연다."), 3f * pace);
             }
 
             if (Match.Config.ItemsEnabled && opponent == OpponentId.Player3)
             {
-                yield return subtitle.Say(Lines.Get("items_intro", "이제부터는 도구도 쓸 수 있다. 판마다 하나씩 받는다."), 2.6f * pace);
+                yield return SayDealer(Lines.Get("items_intro", "이제부터는 도구도 쓸 수 있다. 판마다 하나씩 받는다."), 2.6f * pace);
             }
 
             yield return DecideTurnOrder();
@@ -127,7 +151,7 @@ namespace LastGamble.Game
         private IEnumerator DecideTurnOrder()
         {
             Step?.Invoke("TurnOrder");
-            subtitle.SayAsync(Lines.Get("turn_order", "한 장씩 뽑아라. 낮은 쪽이 먼저다."), 1.6f * pace);
+            SayDealerAsync(Lines.Get("turn_order", "한 장씩 뽑아라. 낮은 쪽이 먼저다."), 1.6f * pace);
             TurnOrderResult order = Match.DecideTurnOrder();
             foreach (TurnOrderDraw draw in order.Draws)
             {
@@ -138,7 +162,7 @@ namespace LastGamble.Game
                 {
                     bool reaper = draw.PlayerCard.IsReaper || draw.OpponentCard.IsReaper;
                     hud.ShowAction(reaper ? "사신 카드가 나와 다시 뽑는다" : "같은 숫자라 다시 뽑는다");
-                    subtitle.SayAsync(Lines.GetRandom(reaper ? "redraw_reaper" : "redraw_same", "다시."), 1.2f * pace);
+                    SayDealerAsync(Lines.GetRandom(reaper ? "redraw_reaper" : "redraw_same", "다시."), 1.2f * pace);
                     yield return Wait(0.7f);
                 }
 
@@ -364,6 +388,12 @@ namespace LastGamble.Game
         /// <summary>상대가 바뀔수록 조명이 어둡고 붉어진다 (CLAUDE.md 11-2).</summary>
         private void ApplyAtmosphere(OpponentId opponent)
         {
+            if (audioDirector != null)
+            {
+                audioDirector.SetIntensity((int)opponent);
+                audioDirector.SetPlayerCandles(MatchConfig.For(opponent).PlayerStartingCandles);
+            }
+
             switch (opponent)
             {
                 case OpponentId.Player2:
@@ -407,6 +437,10 @@ namespace LastGamble.Game
         {
             CandleLedger candles = Match.Candles;
             hud.SetCounts(candles.Pot, candles.Get(Seat.Player), candles.Get(Seat.Opponent));
+            if (audioDirector != null)
+            {
+                audioDirector.SetPlayerCandles(candles.GetOwned(Seat.Player));
+            }
         }
 
         private string Describe(BetRecord record)

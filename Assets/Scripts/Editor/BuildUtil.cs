@@ -127,6 +127,13 @@ namespace LastGamble.EditorTools
             so.ApplyModifiedPropertiesWithoutUndo();
         }
 
+        public static void SetBool(Object target, string property, bool value)
+        {
+            var so = new SerializedObject(target);
+            Find(so, target, property).boolValue = value;
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
         public static void SetFloat(Object target, string property, float value)
         {
             var so = new SerializedObject(target);

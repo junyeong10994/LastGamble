@@ -146,7 +146,7 @@ namespace LastGamble.Game
                 _defeated.Add(opponent);
                 if (i < Gauntlet.Length - 1)
                 {
-                    yield return subtitle.Say(matchController.Lines.Get("player_won_match", "운이 좋군. 다음은 어떨까."), 2.2f);
+                    yield return matchController.SayDealer(matchController.Lines.Get("player_won_match", "운이 좋군. 다음은 어떨까."), 2.2f);
                     yield return Lobby(opponent, Gauntlet[i + 1]);
                 }
             }
@@ -186,7 +186,7 @@ namespace LastGamble.Game
             FlowStep?.Invoke("IntroAwake");
 
             // 3. 사신의 대사 → 곧바로 첫 승부
-            yield return subtitle.Say(matchController.Lines.Get("intro_dealer", "살고 싶다면, 이기면 된다."), 2.4f);
+            yield return matchController.SayDealer(matchController.Lines.Get("intro_dealer", "살고 싶다면, 이기면 된다."), 2.4f);
             hud.SetVisible(true);
         }
 
@@ -229,7 +229,7 @@ namespace LastGamble.Game
         private IEnumerator GameOver(OpponentId opponent, Action<bool> onRetry)
         {
             State = GameFlowState.GameOver;
-            yield return subtitle.Say(matchController.Lines.Get("player_lost_match", "여기까지다."), 2f);
+            yield return matchController.SayDealer(matchController.Lines.Get("player_lost_match", "여기까지다."), 2f);
             string body = "내 촛불이 모두 꺼졌다.\n\n다시 도전하면 같은 상대와 처음부터 겨룬다.\n상대: " + OpponentInfo.DisplayName(opponent);
             int choice = 0;
             yield return choicePanel.Show("여기까지다.", body, new[] { "다시 도전", "타이틀로" }, index => choice = index, _auto ? 1.5f : -1f);
@@ -249,10 +249,15 @@ namespace LastGamble.Game
         private IEnumerator Ending()
         {
             State = GameFlowState.Ending;
-            yield return subtitle.Say(matchController.Lines.Get("reaper_defeated", "…이기는군. 돌아가라."), 2.2f);
+            yield return matchController.SayDealer(matchController.Lines.Get("reaper_defeated", "…이기는군. 돌아가라."), 2.2f);
 
-            // 1. 화면이 하얗게 번진다
+            // 1. 화면이 하얗게 번진다 (테이블의 소리가 멎고 병원 심전도 소리만 남는다)
             hud.SetVisible(false);
+            if (matchController.Audio != null)
+            {
+                matchController.Audio.EnterHospital();
+            }
+
             fader.SetColor(Color.white);
             yield return fader.FadeTo(1f, 2.5f);
 
@@ -281,6 +286,11 @@ namespace LastGamble.Game
             else
             {
                 yield return subtitle.Say(story.Get("final", "그는 다시 걸어 나갔다."), 2.8f);
+            }
+
+            if (matchController.Audio != null)
+            {
+                matchController.Audio.StopAll();
             }
 
             // 주인공의 사연은 엔딩 후에 열린다 (CLAUDE.md 2장)
