@@ -602,6 +602,7 @@ namespace LastGamble.EditorTools
         private static void BuildSystems(SceneRefs refs)
         {
             GameObject systems = Empty("GameSystems", null, Vector3.zero);
+            systems.AddComponent<LastGamble.Tools.FpsLogger>();
 
             var match = systems.AddComponent<MatchController>();
             Wire(match, "table", refs.Table);
