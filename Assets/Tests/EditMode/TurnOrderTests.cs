@@ -1,0 +1,105 @@
+using System;
+using System.Collections.Generic;
+using LastGamble.Core;
+using NUnit.Framework;
+
+namespace LastGamble.Tests
+{
+    public class TurnOrderTests
+    {
+        private static Func<TurnOrderDraw> Scripted(params TurnOrderDraw[] draws)
+        {
+            var queue = new Queue<TurnOrderDraw>(draws);
+            return () => queue.Dequeue();
+        }
+
+        private static TurnOrderDraw Draw(Card player, Card opponent) => new TurnOrderDraw(player, opponent);
+
+        [Test]
+        public void LowerNumber_IsFirst()
+        {
+            TurnOrderResult playerLow = TurnOrder.Decide(Scripted(Draw(Card.White(3), Card.Black(8))));
+            TurnOrderResult opponentLow = TurnOrder.Decide(Scripted(Draw(Card.Black(9), Card.White(2))));
+
+            Assert.That(playerLow.First, Is.EqualTo(Seat.Player));
+            Assert.That(playerLow.Second, Is.EqualTo(Seat.Opponent));
+            Assert.That(opponentLow.First, Is.EqualTo(Seat.Opponent));
+        }
+
+        [Test]
+        public void ReaperDrawn_Redraws()
+        {
+            TurnOrderResult result = TurnOrder.Decide(Scripted(
+                Draw(Card.Reaper(), Card.White(5)),
+                Draw(Card.White(7), Card.Black(2))));
+
+            Assert.That(result.Draws.Count, Is.EqualTo(2));
+            Assert.That(result.Draws[0].NeedsRedraw, Is.True);
+            Assert.That(result.FinalDraw.NeedsRedraw, Is.False);
+            Assert.That(result.First, Is.EqualTo(Seat.Opponent));
+        }
+
+        [Test]
+        public void SameNumber_Redraws_EvenWithDifferentColors()
+        {
+            TurnOrderResult result = TurnOrder.Decide(Scripted(
+                Draw(Card.White(4), Card.Black(4)),
+                Draw(Card.Reaper(0), Card.Reaper(1)),
+                Draw(Card.White(1), Card.Black(6))));
+
+            Assert.That(result.Draws.Count, Is.EqualTo(3));
+            Assert.That(result.First, Is.EqualTo(Seat.Player));
+        }
+
+        [Test]
+        public void NeedsRedraw_Cases()
+        {
+            Assert.That(TurnOrder.NeedsRedraw(Card.Reaper(), Card.White(3)), Is.True);
+            Assert.That(TurnOrder.NeedsRedraw(Card.White(3), Card.Reaper()), Is.True);
+            Assert.That(TurnOrder.NeedsRedraw(Card.White(3), Card.Black(3)), Is.True);
+            Assert.That(TurnOrder.NeedsRedraw(Card.White(3), Card.White(4)), Is.False);
+        }
+
+        [Test]
+        public void FirstSeat_AlternatesEveryHand()
+        {
+            Assert.That(TurnOrder.FirstForHand(Seat.Player, 1), Is.EqualTo(Seat.Player));
+            Assert.That(TurnOrder.FirstForHand(Seat.Player, 2), Is.EqualTo(Seat.Opponent));
+            Assert.That(TurnOrder.FirstForHand(Seat.Player, 3), Is.EqualTo(Seat.Player));
+            Assert.That(TurnOrder.FirstForHand(Seat.Opponent, 1), Is.EqualTo(Seat.Opponent));
+            Assert.That(TurnOrder.FirstForHand(Seat.Opponent, 2), Is.EqualTo(Seat.Player));
+            Assert.Throws<ArgumentOutOfRangeException>(() => TurnOrder.FirstForHand(Seat.Player, 0));
+        }
+
+        [Test]
+        public void RandomDecide_AlwaysEndsWithValidDraw_LowerCardIsFirst()
+        {
+            for (int seed = 0; seed < 300; seed++)
+            {
+                TurnOrderResult result = TurnOrder.Decide(new GameRandom(seed));
+                TurnOrderDraw final = result.FinalDraw;
+
+                Assert.That(final.NeedsRedraw, Is.False, "seed " + seed);
+                for (int i = 0; i < result.Draws.Count - 1; i++)
+                {
+                    Assert.That(result.Draws[i].NeedsRedraw, Is.True, "seed " + seed);
+                }
+
+                Seat expectedFirst = final.PlayerCard.Number < final.OpponentCard.Number ? Seat.Player : Seat.Opponent;
+                Assert.That(result.First, Is.EqualTo(expectedFirst), "seed " + seed);
+            }
+        }
+
+        [Test]
+        public void RandomDecide_SameSeed_SameResult()
+        {
+            TurnOrderResult a = TurnOrder.Decide(new GameRandom(1234));
+            TurnOrderResult b = TurnOrder.Decide(new GameRandom(1234));
+
+            Assert.That(a.First, Is.EqualTo(b.First));
+            Assert.That(a.Draws.Count, Is.EqualTo(b.Draws.Count));
+            Assert.That(a.FinalDraw.PlayerCard, Is.EqualTo(b.FinalDraw.PlayerCard));
+            Assert.That(a.FinalDraw.OpponentCard, Is.EqualTo(b.FinalDraw.OpponentCard));
+        }
+    }
+}
