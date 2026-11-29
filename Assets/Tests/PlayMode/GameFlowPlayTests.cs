@@ -68,6 +68,8 @@ namespace LastGamble.Tests
 
             // 사신전 특수 규칙: 공용 카드가 공개된 뒤에는 베팅이 없어야 한다
             var steps = new List<string>();
+            int foldShotChances = 0;
+            int foldShotsFired = 0;
             int reaperHandsWithCommunity = 0;
             int normalHandsWithBetAfterCommunity = 0;
             controller.Step += step =>
@@ -75,6 +77,11 @@ namespace LastGamble.Tests
                 if (step == "HandStart")
                 {
                     steps.Clear();
+                }
+
+                if (step == "FoldShotChoice")
+                {
+                    foldShotChances++;
                 }
 
                 steps.Add(step);
@@ -143,6 +150,13 @@ namespace LastGamble.Tests
             controller.HandFinished += hand =>
             {
                 hands++;
+                if (hand.Result.Reason == HandEndReason.Fold && hand.Result.Shot != null)
+                {
+                    foldShotsFired++;
+                    Assert.That(hand.Result.Shot.Loaded, Is.EqualTo(1), "포기한 상대에게는 1발");
+                    Assert.That(hand.Result.Shot.Pulls.Count, Is.EqualTo(1), "포기한 상대에게는 방아쇠 한 번");
+                }
+
                 CandleLedger ledger = controller.Match.Candles;
                 BulletLedger bullets = controller.Match.Bullets;
                 Assert.That(bullets.Pot, Is.EqualTo(0), "판이 끝났는데 판돈이 남아 있다");
@@ -216,6 +230,7 @@ namespace LastGamble.Tests
             Assert.That(SaveData.EndingSeen, Is.True);
             Assert.That(itemUses[ItemType.Lighter] + itemUses[ItemType.Cigarette] + itemUses[ItemType.Stimulant], Is.GreaterThan(0), "아이템이 한 번도 쓰이지 않았다");
             Assert.That(shots, Is.GreaterThan(0), "쇼다운 승자가 한 번도 쏘지 않았다");
+            Assert.That(foldShotChances, Is.GreaterThan(0), "포기한 상대를 쏠지 고르는 장면이 한 번도 없었다");
             Assert.That(hits, Is.GreaterThanOrEqualTo(4 + 4 + 4 + 5), "상대 촛불(4·4·4·5)은 총으로만 꺼진다");
 
             int losses = 0;
@@ -231,6 +246,7 @@ namespace LastGamble.Tests
                 + ", 일반전 공개 뒤 베팅 판 " + normalHandsWithBetAfterCommunity
                 + ", 아이템 사용 라이터 " + itemUses[ItemType.Lighter] + " 담배 " + itemUses[ItemType.Cigarette] + " 각성제 " + itemUses[ItemType.Stimulant]
                 + " (첫 승부 " + player2ItemUses + "), 칸이 꽉 차 바꾼 횟수 " + swaps
+                + ", 포기한 상대에게 쏠 기회 " + foldShotChances + "번 중 " + foldShotsFired + "번 쏨"
                 + ", 발사 " + shots + "번 (평균 장전 " + (shots > 0 ? loaded / (float)shots : 0f).ToString("F1") + "발, 꺼진 촛불 " + hits + ", 방아쇠 최대 " + maxPulls + "번)"
                 + ", 실제 소요 " + (Time.realtimeSinceStartup - start).ToString("F1") + "초");
         }

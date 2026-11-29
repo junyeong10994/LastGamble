@@ -112,6 +112,16 @@ namespace LastGamble.Tests
             revolver.SnapToRest();
             yield return null;
             Capture(directory, opponent + "-revolver-rest");
+
+            // 장전 버튼: 쇼다운에서 이겼을 때 / 상대가 포기했을 때
+            var fire = Object.FindFirstObjectByType<LastGamble.UI.FireUI>();
+            fire.Show(6, 8, true, 4);
+            yield return null;
+            Capture(directory, opponent + "-fire-buttons");
+            fire.ShowFoldShot(1, 5, 4);
+            yield return null;
+            Capture(directory, opponent + "-fold-shot-buttons");
+            fire.Hide();
         }
 
         private static void TablePose(LastGamble.Presentation.RevolverView revolver, Vector3 position, Vector3 target, float scale)

@@ -43,6 +43,11 @@ namespace LastGamble.Game
                 return Empty();
             }
 
+            if (context.IsFoldShot)
+            {
+                return _fireUI.WaitForFoldShot(context.MaxLoad, context.Bullets, context.TargetCandles, onChosen);
+            }
+
             return _fireUI.WaitForChoice(context.MaxLoad, context.Bullets, context.CanUseStimulant, context.TargetCandles, onChosen);
         }
 

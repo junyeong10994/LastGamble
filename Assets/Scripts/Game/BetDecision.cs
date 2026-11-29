@@ -179,10 +179,10 @@ namespace LastGamble.Game
         }
     }
 
-    /// <summary>쇼다운에서 이겨 쏠 때 고를 정보 (CLAUDE.md 4-9).</summary>
+    /// <summary>이겨서 쏠 때 고를 정보 (CLAUDE.md 4-9). 상대가 포기했으면 쏘지 않을 수도 있다 (IsFoldShot).</summary>
     public sealed class ShotContext
     {
-        public ShotContext(Seat shooter, OpponentId opponent, int bullets, int maxLoad, bool canUseStimulant, int targetCandles, int myCandles)
+        public ShotContext(Seat shooter, OpponentId opponent, int bullets, int maxLoad, bool canUseStimulant, int targetCandles, int myCandles, bool isFoldShot = false)
         {
             Shooter = shooter;
             Opponent = opponent;
@@ -191,7 +191,11 @@ namespace LastGamble.Game
             CanUseStimulant = canUseStimulant;
             TargetCandles = targetCandles;
             MyCandles = myCandles;
+            IsFoldShot = isFoldShot;
         }
+
+        /// <summary>상대가 포기해서 쏠지 말지 고르는 경우 (최대 1발, 각성제 불가, Load 0 = 쏘지 않기).</summary>
+        public bool IsFoldShot { get; }
 
         public Seat Shooter { get; }
 
@@ -212,7 +216,7 @@ namespace LastGamble.Game
         public int MyCandles { get; }
     }
 
-    /// <summary>장전 선택: 넣을 총알 수와 각성제 사용 여부.</summary>
+    /// <summary>장전 선택: 넣을 총알 수와 각성제 사용 여부. 포기한 상대를 쏘지 않으면 Load 0.</summary>
     public readonly struct ShotChoice
     {
         public ShotChoice(int load, bool useStimulant)
@@ -225,9 +229,13 @@ namespace LastGamble.Game
 
         public bool UseStimulant { get; }
 
+        public bool Declined => Load <= 0;
+
+        public static ShotChoice Decline => new ShotChoice(0, false);
+
         public override string ToString()
         {
-            return Load + "발" + (UseStimulant ? " + 각성제" : string.Empty);
+            return Declined ? "쏘지 않음" : Load + "발" + (UseStimulant ? " + 각성제" : string.Empty);
         }
     }
 
@@ -272,7 +280,7 @@ namespace LastGamble.Game
         /// <summary>칸이 꽉 찼을 때: 버릴 가진 아이템을 고르거나(바꾸기), null(받지 않기).</summary>
         IEnumerator ChooseSwap(ItemSwapContext context, Action<ItemType?> onChosen);
 
-        /// <summary>쇼다운에서 이겼을 때: 몇 발 넣을지, 각성제를 쓸지.</summary>
+        /// <summary>이겼을 때: 몇 발 넣을지, 각성제를 쓸지. 상대가 포기했으면 쏘지 않기(Load 0)도 고를 수 있다.</summary>
         IEnumerator ChooseShot(ShotContext context, Action<ShotChoice> onChosen);
     }
 }
