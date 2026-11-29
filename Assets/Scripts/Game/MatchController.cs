@@ -38,6 +38,16 @@ namespace LastGamble.Game
 
         public TableView Table => table;
 
+        /// <summary>연출 대기 시간 배율.</summary>
+        public float Pace
+        {
+            get => pace;
+            set => pace = Mathf.Max(0.01f, value);
+        }
+
+        /// <summary>진행 중인 승부의 상대.</summary>
+        public OpponentId Opponent => _opponent;
+
         public bool IsRunning { get; private set; }
 
         public StoryText Lines => _lines ?? (_lines = StoryText.From(dealerLines));

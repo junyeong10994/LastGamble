@@ -390,6 +390,34 @@ namespace LastGamble.EditorTools
             Wire(fader, "image", fadeImage);
             Wire(fader, "group", fadeGroup);
             refs.Fader = fader;
+
+            // 로비·게임오버·엔딩 안내 패널 (엔딩의 흰 화면 위에도 보이도록 페이드보다 위)
+            refs.Choice = BuildChoicePanel(ui);
+        }
+
+        internal static ChoicePanel BuildChoicePanel(Transform ui)
+        {
+            RectTransform host = Stretch("ChoicePanel", ui);
+            var panel = host.gameObject.AddComponent<ChoicePanel>();
+            Image dim = StretchPanel("Root", host, new Color(0.02f, 0.015f, 0.015f, 0.84f));
+            var group = dim.gameObject.AddComponent<CanvasGroup>();
+            Text title = Label("Title", dim.transform, string.Empty, 56, TextAnchor.MiddleCenter, AccentColor, new Vector2(0.5f, 0.5f), new Vector2(0f, 190f), new Vector2(1400f, 90f));
+            Text body = Label("Body", dim.transform, string.Empty, 30, TextAnchor.MiddleCenter, TextColor, new Vector2(0.5f, 0.5f), new Vector2(0f, 30f), new Vector2(1300f, 220f));
+            var buttons = new Object[3];
+            var labels = new Object[3];
+            for (int i = 0; i < 3; i++)
+            {
+                buttons[i] = Button("Button" + i, dim.transform, "선택", new Vector2(0.5f, 0.5f), new Vector2((i - 1) * 340f, -170f), new Vector2(300f, 76f), out Text label, 30);
+                labels[i] = label;
+            }
+
+            Wire(panel, "root", dim.gameObject);
+            Wire(panel, "group", group);
+            Wire(panel, "titleText", title);
+            Wire(panel, "bodyText", body);
+            WireArray(panel, "buttons", buttons);
+            WireArray(panel, "labels", labels);
+            return panel;
         }
 
         private static void BuildEventSystem()
@@ -434,6 +462,7 @@ namespace LastGamble.EditorTools
             Wire(flow, "hud", refs.Hud);
             Wire(flow, "subtitle", refs.Subtitle);
             Wire(flow, "fader", refs.Fader);
+            Wire(flow, "choicePanel", refs.Choice);
             WireArray(flow, "aiProfiles", BuildAIProfiles());
             refs.Flow = flow;
         }
@@ -492,6 +521,7 @@ namespace LastGamble.EditorTools
             public SubtitleUI Subtitle;
             public BettingUI Betting;
             public ScreenFader Fader;
+            public ChoicePanel Choice;
             public TableView Table;
             public MatchController Match;
             public GameFlowManager Flow;
