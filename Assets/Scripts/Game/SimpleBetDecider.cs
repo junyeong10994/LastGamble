@@ -43,5 +43,11 @@ namespace LastGamble.Game
                 onDecided(TurnChoice.Bet(BetAction.CheckCall));
             }
         }
+
+        public IEnumerator ChooseSwap(ItemSwapContext context, Action<ItemType?> onChosen)
+        {
+            onChosen(null); // 아이템은 쓰지 않으므로 받지 않는다
+            yield break;
+        }
     }
 }

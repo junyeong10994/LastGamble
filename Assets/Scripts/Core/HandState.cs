@@ -152,7 +152,7 @@ namespace LastGamble.Core
 
         /// <summary>
         /// 지금 이 아이템을 쓸 수 있는지: 자기 베팅 차례에 행동하기 전, 한 판에 1개, 가지고 있을 때.
-        /// 라이터는 꺼진 촛불이 있어야 한다. 담배는 상대 카드가 공개되기 전(베팅 중)이어야 한다.
+        /// 담배는 상대 카드가 공개되기 전(베팅 중)이어야 한다. 라이터는 목숨(판돈에 건 촛불 포함)이 처음 개수보다 적을 때만.
         /// </summary>
         public bool CanUseItem(Seat seat, ItemType item)
         {
@@ -161,7 +161,7 @@ namespace LastGamble.Core
                 return false;
             }
 
-            return item != ItemType.Lighter || _candles.CanRelight(seat);
+            return item != ItemType.Lighter || _candles.CanAddCandle(seat);
         }
 
         /// <summary>지금 쓸 수 있는 아이템 목록 (중복 없음).</summary>
@@ -193,7 +193,7 @@ namespace LastGamble.Core
             switch (item)
             {
                 case ItemType.Lighter:
-                    _candles.Relight(seat);
+                    _candles.AddCandle(seat);
                     break;
                 case ItemType.Cigarette:
                     if (random == null)

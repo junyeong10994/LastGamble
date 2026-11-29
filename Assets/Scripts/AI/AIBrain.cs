@@ -141,10 +141,11 @@ namespace LastGamble.AI
 
         /// <summary>
         /// 아이템 사용 판단 (CLAUDE.md 5-3). 한 판에 하나, 행동 직전에만 호출한다.
-        /// 라이터: 내 촛불 2개 이하이고 꺼진 촛불이 있으면 즉시. 담배: 승률 0.40~0.60.
-        /// 박카스: 승률 0.75 이상, 또는 BacchusAsBluff면 블러핑 확률만큼 승률과 무관하게.
+        /// 라이터: 내 촛불이 2개 이하면 가장 먼저. 담배: 승률 0.40~0.60. 박카스: 승률 0.75 이상,
+        /// 또는 BacchusAsBluff면 블러핑 확률만큼 승률과 무관하게.
+        /// 그 밖에 라이터를 쓸 수 있으면 쓴다 (잃은 촛불을 되살릴 뿐 손해가 없으므로 아껴 둘 이유가 없다).
         /// </summary>
-        /// <param name="usable">지금 쓸 수 있는 아이템 (라이터는 꺼진 촛불이 있을 때만 들어 있다)</param>
+        /// <param name="usable">지금 쓸 수 있는 아이템 (라이터는 촛불이 처음 개수보다 적을 때만 들어 있다)</param>
         public static ItemType? ChooseItem(IReadOnlyList<ItemType> usable, int myCandles, double equity, AIPersonality personality, IRandom random)
         {
             if (usable == null || usable.Count == 0)
@@ -152,7 +153,8 @@ namespace LastGamble.AI
                 return null;
             }
 
-            if (ContainsItem(usable, ItemType.Lighter) && myCandles <= LighterMaxCandles)
+            bool hasLighter = ContainsItem(usable, ItemType.Lighter);
+            if (hasLighter && myCandles <= LighterMaxCandles)
             {
                 return ItemType.Lighter;
             }
@@ -173,6 +175,62 @@ namespace LastGamble.AI
                 {
                     return ItemType.Bacchus;
                 }
+            }
+
+            return hasLighter ? ItemType.Lighter : (ItemType?)null;
+        }
+
+        /// <summary>
+        /// 아이템 칸이 꽉 찼을 때 새 아이템과 바꿀지 (플레이테스트 후 추가). 버릴 아이템을 돌려주고, 받지 않으면 null.
+        /// 1. 새 종류이고 같은 종류를 2개 이상 들고 있으면 → 가장 많이 겹치는 것을 버린다 (여러 종류를 고루 갖는다).
+        /// 2. 다쳤는데(촛불이 처음보다 적은데) 라이터가 없을 때 라이터가 오면 → 담배, 없으면 박카스를 버린다.
+        /// 3. 그 밖에는 받지 않는다.
+        /// </summary>
+        /// <param name="options">바꿀 수 있는 가진 아이템 종류 (ItemInventory.GetSwapOptions)</param>
+        public static ItemType? ChooseSwap(IReadOnlyList<ItemType> held, IReadOnlyList<ItemType> options, ItemType incoming, int ownedCandles, int startingCandles)
+        {
+            if (options == null || options.Count == 0 || held == null)
+            {
+                return null;
+            }
+
+            int Count(ItemType kind)
+            {
+                int count = 0;
+                for (int i = 0; i < held.Count; i++)
+                {
+                    if (held[i] == kind)
+                    {
+                        count++;
+                    }
+                }
+
+                return count;
+            }
+
+            if (Count(incoming) == 0)
+            {
+                ItemType? most = null;
+                int mostCount = 1;
+                foreach (ItemType option in options)
+                {
+                    int count = Count(option);
+                    if (count > mostCount)
+                    {
+                        most = option;
+                        mostCount = count;
+                    }
+                }
+
+                if (most.HasValue)
+                {
+                    return most;
+                }
+            }
+
+            if (incoming == ItemType.Lighter && ownedCandles < startingCandles && Count(ItemType.Lighter) == 0)
+            {
+                return ContainsItem(options, ItemType.Cigarette) ? ItemType.Cigarette : options[0];
             }
 
             return null;

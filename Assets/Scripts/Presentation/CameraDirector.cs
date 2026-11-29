@@ -5,12 +5,12 @@ namespace LastGamble.Presentation
 {
     /// <summary>
     /// 컷신 없이 카메라·조명만으로 하는 연출 (CLAUDE.md 2장).
+    /// 시점은 고정이다 (마우스로 움직이지 않는다). 카드와 상대 얼굴이 한 화면에 들어오는 자리에 둔다.
     /// 인트로: 테이블에 엎드려 있던 시선이 천천히 들리며 조명이 켜진다. 엔딩: 마지막 정지 장면으로 카메라를 옮긴다.
     /// </summary>
     [RequireComponent(typeof(Camera))]
     public sealed class CameraDirector : MonoBehaviour
     {
-        [SerializeField] private SeatedCameraController seated;
         [SerializeField] private Light lamp;
         [SerializeField] private LampFlicker lampFlicker;
         [Tooltip("눈을 뜨기 전 자세: 기준 자세에서 내려간 높이(m)")]
@@ -37,10 +37,12 @@ namespace LastGamble.Presentation
             }
         }
 
+        /// <summary>조명 기본 밝기 (연출 후 되돌릴 값).</summary>
+        public float LampIntensity => _lampIntensity;
+
         /// <summary>눈을 뜨기 전 자세로 둔다 (고개 숙임, 조명 꺼짐).</summary>
         public void PrepareWakeUp()
         {
-            SetSeatedControl(false);
             transform.SetPositionAndRotation(_seatPosition + Vector3.down * wakeDrop + transform.forward * 0.12f, _seatRotation * Quaternion.Euler(wakePitch, 0f, wakeRoll));
             SetLamp(0f);
         }
@@ -67,13 +69,34 @@ namespace LastGamble.Presentation
 
             transform.SetPositionAndRotation(_seatPosition, _seatRotation);
             SetLamp(_lampIntensity);
-            SetSeatedControl(true);
+        }
+
+        /// <summary>조명을 duration초 동안 target 배율(0 = 꺼짐, 1 = 기본)로 바꾼다. flicker면 중간에 깜빡인다.</summary>
+        public IEnumerator FadeLamp(float target, float duration, bool flicker)
+        {
+            float from = lampFlicker != null ? lampFlicker.BaseIntensity : lamp != null ? lamp.intensity : 0f;
+            float to = _lampIntensity * target;
+            float elapsed = 0f;
+            while (elapsed < duration)
+            {
+                elapsed += Time.deltaTime;
+                float k = Mathf.Clamp01(elapsed / duration);
+                float value = Mathf.Lerp(from, to, k);
+                if (flicker && k < 0.85f && Mathf.Sin(elapsed * 41f + k * 7f) > 0.45f)
+                {
+                    value *= 0.2f;
+                }
+
+                SetLamp(value);
+                yield return null;
+            }
+
+            SetLamp(to);
         }
 
         /// <summary>다른 장면(엔딩의 정지 장면)으로 카메라를 옮긴다.</summary>
         public void CutTo(Transform anchor)
         {
-            SetSeatedControl(false);
             transform.SetPositionAndRotation(anchor.position, anchor.rotation);
         }
 
@@ -82,25 +105,6 @@ namespace LastGamble.Presentation
         {
             transform.SetPositionAndRotation(_seatPosition, _seatRotation);
             SetLamp(_lampIntensity);
-            SetSeatedControl(true);
-        }
-
-        private void SetSeatedControl(bool enabled)
-        {
-            if (seated == null)
-            {
-                return;
-            }
-
-            if (enabled)
-            {
-                seated.enabled = true;
-                seated.CaptureBase();
-            }
-            else
-            {
-                seated.enabled = false;
-            }
         }
 
         private void SetLamp(float intensity)

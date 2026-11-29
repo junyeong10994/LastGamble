@@ -24,8 +24,8 @@ namespace LastGamble.Game
         [SerializeField] private DealerView dealer;
         [SerializeField] private TextAsset dealerLines;
         [SerializeField] private AudioDirector audioDirector;
-        [Tooltip("연출 대기 시간 배율 (작을수록 빠르다)")]
-        [SerializeField] private float pace = 1f;
+        [Tooltip("연출 대기 시간 배율 (작을수록 빠르다). 플레이테스트에서 너무 빠르다는 의견으로 1 → 1.6")]
+        [SerializeField] private float pace = 1.6f;
 
         private StoryText _lines;
         private OpponentId _opponent;
@@ -96,6 +96,7 @@ namespace LastGamble.Game
             MatchConfig config = MatchConfig.For(opponent);
             opponentView.Show(opponent);
             dealer.SetVisible(opponent != OpponentId.Reaper);
+            table.Layout.UseReaperDeck(opponent == OpponentId.Reaper);
             table.DestroyCards();
             table.SetupCandles(config.PlayerStartingCandles, config.OpponentStartingCandles);
             table.SyncItems(null);
@@ -103,6 +104,44 @@ namespace LastGamble.Game
             hud.Clear();
             hud.SetOpponent(OpponentInfo.DisplayName(opponent));
             hud.SetCounts(0, config.PlayerStartingCandles, config.OpponentStartingCandles);
+        }
+
+        /// <summary>
+        /// 승부에서 진 상대가 의자째 어둠 속으로 끌려가 사라진다 (플레이테스트 피드백: 승리 문구·로비 없이 바로 다음으로).
+        /// 상대 앞에 남은 아이템도 함께 사라진다.
+        /// </summary>
+        public IEnumerator TakeDefeatedOpponent()
+        {
+            hud.SetVisible(false);
+            subtitle.HideImmediate();
+            yield return Wait(0.5f);
+            table.SyncItems(null);
+            if (audioDirector != null)
+            {
+                audioDirector.PlayDrag();
+            }
+
+            table.DipLamp(0.5f);
+            yield return opponentView.DragAway(2.6f);
+            yield return Wait(0.4f);
+        }
+
+        /// <summary>다음 상대를 테이블에 올리고 어둠 속에서 다가와 앉게 한다 (조명이 어두운 동안 부른다).</summary>
+        public IEnumerator BringOpponent(OpponentId next)
+        {
+            PrepareTable(next);
+            hud.SetVisible(false);
+            if (next == OpponentId.Reaper)
+            {
+                yield break; // 사신은 딜러 자리에서 사라지고, 불이 켜지면 이미 맞은편에 앉아 있다
+            }
+
+            if (audioDirector != null)
+            {
+                audioDirector.PlayDrag(0.45f);
+            }
+
+            yield return opponentView.EmergeFromDarkness(1.8f);
         }
 
         public IEnumerator RunMatch(OpponentId opponent, IRandom random, Action<MatchOutcome> onFinished)
@@ -153,25 +192,48 @@ namespace LastGamble.Game
             Step?.Invoke("TurnOrder");
             SayDealerAsync(Lines.Get("turn_order", "한 장씩 뽑아라. 낮은 쪽이 먼저다."), 1.6f * pace);
             TurnOrderResult order = Match.DecideTurnOrder();
-            foreach (TurnOrderDraw draw in order.Draws)
+            for (int i = 0; i < order.Draws.Count; i++)
             {
+                TurnOrderDraw draw = order.Draws[i];
                 yield return table.ShowTurnOrderDraw(draw);
                 Step?.Invoke("TurnOrderShown");
                 yield return Wait(0.9f);
                 if (draw.NeedsRedraw)
                 {
-                    bool reaper = draw.PlayerCard.IsReaper || draw.OpponentCard.IsReaper;
-                    hud.ShowAction(reaper ? "사신 카드가 나와 다시 뽑는다" : "같은 숫자라 다시 뽑는다");
+                    bool reaper = draw.PlayerCard.IsReaper;
+                    hud.ShowAction(reaper ? "둘 다 사신 카드라 다시 뽑는다" : "같은 숫자라 다시 뽑는다");
                     SayDealerAsync(Lines.GetRandom(reaper ? "redraw_reaper" : "redraw_same", "다시."), 1.2f * pace);
                     yield return Wait(0.7f);
                 }
+                else if (draw.ReaperHolder.HasValue)
+                {
+                    // 사신 카드를 뽑은 쪽이 무조건 이긴다 (후를 가져간다)
+                    SayDealerAsync(Lines.GetRandom(draw.ReaperHolder.Value == Seat.Player ? "reaper_drawn_player" : "reaper_drawn_opponent", "사신 카드다."), 1.4f * pace);
+                }
 
-                yield return table.CollectCards();
+                if (i < order.Draws.Count - 1)
+                {
+                    yield return table.CollectCards();
+                }
             }
 
+            hud.ShowAction(DescribeTurnOrder(order));
+            yield return Wait(1.6f);
+            yield return table.CollectCards();
+        }
+
+        private static string DescribeTurnOrder(TurnOrderResult order)
+        {
             TurnOrderDraw final = order.FinalDraw;
-            hud.ShowAction("나 " + final.PlayerCard.Number + " · 상대 " + final.OpponentCard.Number + " → " + (order.First == Seat.Player ? "첫 판은 내가 선" : "첫 판은 상대가 선"));
-            yield return Wait(1.2f);
+            string mine = final.PlayerCard.IsReaper ? "사신" : final.PlayerCard.Number.ToString();
+            string theirs = final.OpponentCard.IsReaper ? "사신" : final.OpponentCard.Number.ToString();
+            string result = order.First == Seat.Player ? "첫 판은 내가 선" : "첫 판은 상대가 선 (나는 후)";
+            if (final.ReaperHolder.HasValue)
+            {
+                result = (final.ReaperHolder.Value == Seat.Player ? "사신 카드로 내가 이겼다 · " : "상대가 사신 카드로 이겼다 · ") + result;
+            }
+
+            return "나 " + mine + " · 상대 " + theirs + " → " + result;
         }
 
         // ------------------------------------------------------------------ 한 판
@@ -187,20 +249,34 @@ namespace LastGamble.Game
             yield return table.MoveAntes(HandState.AnteAmount);
             UpdateCounts();
 
-            // 아이템 지급 (플레이어 3부터, 매 판 1개씩, 보유 한도 2개)
+            // 아이템 지급 (플레이어 3부터, 매 판 1개씩, 칸 3개 — 꽉 차면 바꾸거나 받지 않는다. 승부가 끝나면 사라진다)
             if (Match.LastGrants.Count > 0)
             {
                 var gives = new List<IEnumerator>();
+                var full = new List<ItemGrant>();
                 var text = new StringBuilder("아이템 · ");
                 foreach (ItemGrant grant in Match.LastGrants)
                 {
-                    gives.Add(table.GiveItem(grant.Seat, grant.Item, grant.Kept));
                     text.Append(grant.Seat == Seat.Player ? "나: " : "상대: ").Append(grant.Item.ToKoreanName());
-                    text.Append(grant.Kept ? "   " : " (자리가 없어 버림)   ");
+                    if (grant.Kept)
+                    {
+                        gives.Add(table.GiveItem(grant.Seat, grant.Item, true));
+                        text.Append("   ");
+                    }
+                    else
+                    {
+                        full.Add(grant);
+                        text.Append(" (칸이 꽉 참)   ");
+                    }
                 }
 
                 hud.ShowAction(text.ToString().TrimEnd());
                 yield return Tween.All(table, gives);
+                foreach (ItemGrant grant in full)
+                {
+                    yield return ResolveFullInventory(grant);
+                }
+
                 Step?.Invoke("ItemsGiven");
             }
 
@@ -236,6 +312,50 @@ namespace LastGamble.Game
 
             yield return ResolveHand(hand);
         }
+
+        /// <summary>
+        /// 아이템 칸이 꽉 찬 채 새 아이템을 받았을 때 (플레이테스트 후 추가): 새 아이템이 자리 옆에 떠 있는 동안
+        /// 가진 것 하나와 바꿀지, 받지 않을지 고른다. 가진 것이 모두 새 아이템과 같은 종류면 묻지 않고 받지 않는다.
+        /// </summary>
+        private IEnumerator ResolveFullInventory(ItemGrant grant)
+        {
+            Seat seat = grant.Seat;
+            string who = seat == Seat.Player ? "나" : "상대";
+            ItemView pending = null;
+            yield return table.PresentPendingItem(seat, grant.Item, view => pending = view);
+
+            IReadOnlyList<ItemType> options = Match.Items.GetSwapOptions(seat, grant.Item);
+            ItemType? discard = null;
+            if (options.Count > 0)
+            {
+                if (seat == Seat.Opponent)
+                {
+                    hud.ShowAction("상대의 아이템 칸이 꽉 찼다… 무엇을 버릴지 고르는 중");
+                }
+
+                IBetDecider decider = seat == Seat.Player ? PlayerDecider : OpponentDecider;
+                var context = new ItemSwapContext(seat, _opponent, new List<ItemType>(Match.Items.Get(seat)), grant.Item, options,
+                    Match.Candles.GetOwned(seat), Match.Candles.GetStarting(seat));
+                yield return decider.ChooseSwap(context, choice => discard = choice);
+            }
+
+            if (discard.HasValue && Match.Items.Replace(seat, discard.Value, grant.Item))
+            {
+                hud.ShowAction(who + ": " + discard.Value.ToKoreanName() + "을(를) 버리고 " + grant.Item.ToKoreanName() + "을(를) 가졌다");
+                ItemSwapped?.Invoke(seat, discard.Value, grant.Item);
+                yield return table.SwapItem(seat, pending, discard.Value);
+            }
+            else
+            {
+                hud.ShowAction(who + ": " + grant.Item.ToKoreanName() + "은(는) 받지 않았다 (칸이 꽉 찼다)");
+                yield return table.DiscardPendingItem(pending);
+            }
+
+            yield return Wait(0.3f);
+        }
+
+        /// <summary>칸이 꽉 차서 아이템을 바꿨을 때 (자리, 버린 것, 받은 것). 테스트·기록용.</summary>
+        public event Action<Seat, ItemType, ItemType> ItemSwapped;
 
         private IEnumerator BettingTurn(HandState hand)
         {
@@ -346,7 +466,7 @@ namespace LastGamble.Game
             switch (use.Item)
             {
                 case ItemType.Lighter:
-                    hud.ShowAction(who + ": 라이터 — 꺼진 촛불 하나를 다시 켰다");
+                    hud.ShowAction(who + ": 라이터 — 불을 켜자 촛불 하나가 새로 생겼다");
                     yield return table.UseItem(use.Seat, use.Item);
                     yield return table.AddCandle(use.Seat);
                     break;

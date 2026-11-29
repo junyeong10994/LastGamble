@@ -14,6 +14,7 @@ namespace LastGamble.AI
         public readonly int[] Folds = new int[2];
         public readonly int[] Bluffs = new int[2];
         public readonly int[] ItemsUsed = new int[2];
+        public readonly int[] Swaps = new int[2];
     }
 
     /// <summary>
@@ -42,6 +43,23 @@ namespace LastGamble.AI
 
                 HandState hand = match.StartNextHand();
                 record.Hands++;
+
+                // 칸이 꽉 찬 채 받은 아이템: 바꿀지 받지 않을지 (게임과 같은 판단)
+                foreach (ItemGrant grant in match.LastGrants)
+                {
+                    if (grant.Kept)
+                    {
+                        continue;
+                    }
+
+                    AIPersonality personality = grant.Seat == Seat.Player ? playerSeat : opponentSeat;
+                    ItemType? discard = AIBrain.ChooseSwap(match.Items.Get(grant.Seat), match.Items.GetSwapOptions(grant.Seat, grant.Item), grant.Item,
+                        match.Candles.GetOwned(grant.Seat), match.Candles.GetStarting(grant.Seat));
+                    if (discard.HasValue && match.Items.Replace(grant.Seat, discard.Value, grant.Item))
+                    {
+                        record.Swaps[(int)grant.Seat]++;
+                    }
+                }
                 while (!hand.IsComplete)
                 {
                     if (!hand.IsBetting)

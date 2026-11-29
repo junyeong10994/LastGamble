@@ -11,8 +11,8 @@ namespace LastGamble.Presentation
     /// </summary>
     public sealed class CardView : MonoBehaviour
     {
-        public const float Width = 0.09f;
-        public const float Height = 0.126f;
+        public const float Width = 0.1f;
+        public const float Height = 0.14f;
         public const float Thickness = 0.0016f;
 
         private static readonly Quaternion FaceDown = Quaternion.Euler(0f, 0f, 180f);

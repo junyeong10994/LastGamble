@@ -4,7 +4,7 @@ namespace LastGamble.Core
 {
     /// <summary>
     /// 양쪽의 남은 촛불과 판돈을 관리한다 (촛불 = 목숨이자 칩, CLAUDE.md 4-2).
-    /// 촛불은 사라지지 않고 자리 ↔ 판돈 사이로만 이동하므로 Total은 일정하다 (라이터로 다시 켤 때만 1씩 늘어난다).
+    /// 촛불은 사라지지 않고 자리 ↔ 판돈 사이로만 이동하므로 Total은 일정하다 (라이터로 새 촛불을 만들 때만 1씩 늘어난다).
     /// </summary>
     public sealed class CandleLedger
     {
@@ -42,7 +42,7 @@ namespace LastGamble.Core
             return _stacks[(int)seat];
         }
 
-        /// <summary>승부 시작 시 촛불 수 (라이터 아이템의 상한).</summary>
+        /// <summary>승부 시작 시 촛불 수 (라이터의 상한).</summary>
         public int GetStarting(Seat seat)
         {
             return _starting[(int)seat];
@@ -60,18 +60,21 @@ namespace LastGamble.Core
             return Get(seat) + GetCommitted(seat);
         }
 
-        /// <summary>라이터: 꺼진 촛불이 있는지 (가진 촛불이 승부 시작 수보다 적은지).</summary>
-        public bool CanRelight(Seat seat)
+        /// <summary>
+        /// 라이터를 쓸 수 있는지: 가진 촛불(판돈에 건 것 포함 = 목숨)이 승부 시작 수보다 적을 때만.
+        /// 촛불이 목숨이므로 처음 개수보다 늘어나지는 않는다 (플레이테스트 후 결정).
+        /// </summary>
+        public bool CanAddCandle(Seat seat)
         {
             return GetOwned(seat) < GetStarting(seat);
         }
 
-        /// <summary>라이터: 꺼진 촛불 하나를 다시 켜서 자리에 놓는다.</summary>
-        public void Relight(Seat seat)
+        /// <summary>라이터: 이 자리 앞에 새 촛불 하나를 켠다 (승부 시작 수까지).</summary>
+        public void AddCandle(Seat seat)
         {
-            if (!CanRelight(seat))
+            if (!CanAddCandle(seat))
             {
-                throw new InvalidOperationException(seat + "에게는 다시 켤 촛불이 없다 (시작 촛불 수를 넘을 수 없다).");
+                throw new InvalidOperationException(seat + "의 촛불이 이미 처음 개수(" + GetStarting(seat) + ")만큼 있다.");
             }
 
             _stacks[(int)seat]++;

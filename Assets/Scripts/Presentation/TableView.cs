@@ -30,11 +30,13 @@ namespace LastGamble.Presentation
         [SerializeField] private Light potGlow;
         [SerializeField] private float glowBase = 0.03f;
         [SerializeField] private float glowPerCandle = 0.05f;
-        [SerializeField] private float cardFlightTime = 0.35f;
-        [SerializeField] private float flipTime = 0.3f;
-        [SerializeField] private float candleMoveTime = 0.45f;
+        [SerializeField] private float cardFlightTime = 0.5f;
+        [SerializeField] private float flipTime = 0.42f;
+        [SerializeField] private float candleMoveTime = 0.62f;
         [Tooltip("쇼다운 때 상대 카드를 주인공 쪽으로 끌어오는 거리 (m)")]
-        [SerializeField] private float revealPull = 0.13f;
+        [SerializeField] private float revealPull = 0.15f;
+        [Tooltip("쇼다운 때 상대 카드의 먼 쪽을 들어 주인공 쪽으로 기울이는 각도 (숫자가 잘 보이게)")]
+        [SerializeField] private float revealTilt = 34f;
 
         private readonly Dictionary<int, Material> _faceMaterials = new Dictionary<int, Material>();
         private readonly List<CardView> _cards = new List<CardView>();
@@ -117,6 +119,15 @@ namespace LastGamble.Presentation
             return smoke;
         }
 
+        /// <summary>조명이 순간적으로 어두워진다 (긴장 연출).</summary>
+        public void DipLamp(float amount)
+        {
+            if (lamp != null)
+            {
+                lamp.Dip(amount);
+            }
+        }
+
         /// <summary>상대가 바뀔수록 조명을 어둡고 붉게 (CLAUDE.md 11-2: 분위기를 단계적으로 강화).</summary>
         public void SetAtmosphere(float brightness, Color lampColor)
         {
@@ -153,6 +164,58 @@ namespace LastGamble.Presentation
             yield return Tween.Move(view.transform, near, Quaternion.identity, cardFlightTime, 0.08f);
             yield return Tween.Move(view.transform, near + Vector3.down * 0.25f, Quaternion.Euler(70f, 0f, 30f), 0.4f);
             Destroy(view.gameObject);
+        }
+
+        /// <summary>칸이 꽉 찬 채 받은 아이템: 딜러 손에서 날아와 자리 옆 허공에 떠서 (바꿀지 고를 때까지) 기다린다.</summary>
+        public IEnumerator PresentPendingItem(Seat seat, ItemType item, System.Action<ItemView> onCreated)
+        {
+            ItemView view = ItemView.Create(_objects, item, Tint);
+            view.transform.SetPositionAndRotation(layout.Deck.position, Quaternion.identity);
+            onCreated(view);
+            Sound(a => a.PlayCandle());
+            Vector3 hover = layout.GetItemPosition(seat, _items[(int)seat].Count) + Vector3.up * 0.07f;
+            yield return Tween.Move(view.transform, hover, Quaternion.Euler(0f, 25f, 0f), cardFlightTime, 0.08f);
+        }
+
+        /// <summary>바꾸기: 가진 discard 하나가 테이블 아래로 떨어지고, 떠 있던 새 아이템이 그 자리에 놓인다.</summary>
+        public IEnumerator SwapItem(Seat seat, ItemView incoming, ItemType discard)
+        {
+            List<ItemView> list = _items[(int)seat];
+            int index = list.FindIndex(v => v != null && v.Item == discard);
+            if (index >= 0)
+            {
+                ItemView old = list[index];
+                list[index] = incoming;
+                StartCoroutine(DropAndDestroy(old));
+            }
+            else
+            {
+                list.Add(incoming);
+            }
+
+            Sound(a => a.PlayCandle());
+            yield return AnimateItems(seat);
+        }
+
+        /// <summary>받지 않기: 떠 있던 새 아이템이 테이블 아래로 떨어져 사라진다.</summary>
+        public IEnumerator DiscardPendingItem(ItemView view)
+        {
+            yield return DropAndDestroy(view);
+        }
+
+        private IEnumerator DropAndDestroy(ItemView view)
+        {
+            if (view == null)
+            {
+                yield break;
+            }
+
+            Vector3 position = view.transform.position;
+            yield return Tween.Move(view.transform, position + Vector3.down * 0.3f, Quaternion.Euler(70f, 0f, 30f), 0.45f);
+            if (view != null)
+            {
+                Destroy(view.gameObject);
+            }
         }
 
         /// <summary>아이템 사용: 들어 올리며 사라지고, 종류에 맞는 빛이 번쩍인다.</summary>
@@ -319,12 +382,15 @@ namespace LastGamble.Presentation
 
                 Transform slot = layout.GetCardSlot(seat, i);
                 Vector3 target = CardView.RestPosition(slot);
+                Quaternion rotation = CardView.Orientation(slot.rotation, true);
                 if (seat == Seat.Opponent)
                 {
-                    target += Vector3.back * revealPull;
+                    // 멀리 있는 상대 카드는 끌어와서 먼 쪽 모서리를 들어 세운다 (가까운 모서리는 테이블에 닿은 채)
+                    target += Vector3.back * revealPull + Vector3.up * (Mathf.Sin(revealTilt * Mathf.Deg2Rad) * CardView.Height * 0.5f);
+                    rotation = slot.rotation * Quaternion.Euler(-revealTilt, 0f, 0f);
                 }
 
-                flips.Add(view.MoveTo(target, CardView.Orientation(slot.rotation, true), flipTime + 0.1f, 0.06f));
+                flips.Add(view.MoveTo(target, rotation, flipTime + 0.1f, 0.06f));
             }
 
             if (flips.Count > 0)
@@ -506,7 +572,7 @@ namespace LastGamble.Presentation
                 lamp.Dip(0.2f);
             }
 
-            yield return new WaitForSeconds(0.5f);
+            yield return new WaitForSeconds(0.75f);
         }
 
         private void RelightAll(List<CandleView> candles)
@@ -522,7 +588,7 @@ namespace LastGamble.Presentation
             }
         }
 
-        /// <summary>라이터: 꺼진 촛불 하나를 다시 켜서 자리 줄에 놓는다.</summary>
+        /// <summary>라이터: 새 촛불 하나가 불이 붙으며 자리 줄에 생긴다.</summary>
         public IEnumerator AddCandle(Seat seat)
         {
             List<CandleView> row = _rows[(int)seat];

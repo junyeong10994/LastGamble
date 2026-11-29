@@ -30,6 +30,7 @@ namespace LastGamble.Presentation
         private AudioClip _lighter;
         private AudioClip _cigarette;
         private AudioClip _bacchus;
+        private AudioClip _drag;
         private AudioClip[] _voices;
 
         private int _playerCandles = 5;
@@ -38,8 +39,44 @@ namespace LastGamble.Presentation
         private bool _hospital;
         private int _intensity;
 
+        private void OnEnable()
+        {
+            LastGamble.Data.SoundSettings.Changed += ApplyVolumes;
+        }
+
+        private void OnDisable()
+        {
+            LastGamble.Data.SoundSettings.Changed -= ApplyVolumes;
+        }
+
+        /// <summary>배경음(드론·심전도·심장) 배율 = 설정의 전체 × 배경음.</summary>
+        private static float MusicGain => LastGamble.Data.SoundSettings.MusicGain;
+
+        /// <summary>효과음 배율 = 설정의 전체 × 효과음.</summary>
+        private static float SfxGain => LastGamble.Data.SoundSettings.SfxGain;
+
+        private void ApplyVolumes()
+        {
+            if (_ambient != null)
+            {
+                _ambient.volume = (droneVolume + 0.05f * _intensity) * masterVolume * MusicGain;
+            }
+        }
+
+        /// <summary>설정 화면에서 효과음 크기를 들어 볼 때.</summary>
+        public void PlayPreview()
+        {
+            PlaySfx(_candle, 1f, 0f);
+        }
+
         private void Awake()
         {
+            // 자동 테스트·자동 진행 중에는 스피커로 소리가 나지 않게 한다 (에디터에서 직접 플레이할 때는 그대로)
+            if (LastGamble.Game.LaunchOptions.Mute)
+            {
+                AudioListener.volume = 0f;
+            }
+
             _ambient = CreateSource("Ambient", true);
             _ecg = CreateSource("Ecg", false);
             _heart = CreateSource("Heart", false);
@@ -57,9 +94,10 @@ namespace LastGamble.Presentation
             _lighter = ProceduralAudio.NoiseBurst("Lighter", 15, 0.18f, 25f, 0.7f, 0.45f);
             _cigarette = ProceduralAudio.NoiseBurst("Cigarette", 16, 0.9f, 3f, 0.08f, 0.35f);
             _bacchus = ProceduralAudio.Thump("Bacchus", 900f, 300f, 0.2f, 0.4f);
+            _drag = ProceduralAudio.Drag(17);
             _voices = new[] { ProceduralAudio.DealerVoice(1), ProceduralAudio.DealerVoice(2), ProceduralAudio.DealerVoice(3) };
 
-            _ambient.volume = droneVolume * masterVolume;
+            ApplyVolumes();
             _ambient.Play();
             _nextEcg = Time.time + 1.5f;
         }
@@ -76,7 +114,7 @@ namespace LastGamble.Presentation
         public void SetIntensity(int level)
         {
             _intensity = Mathf.Clamp(level, 0, 3);
-            _ambient.volume = (droneVolume + 0.05f * _intensity) * masterVolume;
+            ApplyVolumes();
             _ambient.pitch = 1f - 0.04f * _intensity;
         }
 
@@ -142,11 +180,17 @@ namespace LastGamble.Presentation
             }
         }
 
+        /// <summary>의자째 끌려가는(또는 다가오는) 소리.</summary>
+        public void PlayDrag(float volume = 1f)
+        {
+            PlaySfx(_drag, volume, 0.04f);
+        }
+
         /// <summary>사신 대사: 낮게 왜곡된 짧은 소리.</summary>
         public void PlayDealerVoice()
         {
             _voice.pitch = Random.Range(0.85f, 1.05f);
-            _voice.PlayOneShot(_voices[Random.Range(0, _voices.Length)], 0.8f * masterVolume);
+            _voice.PlayOneShot(_voices[Random.Range(0, _voices.Length)], 0.8f * masterVolume * SfxGain);
         }
 
         // ------------------------------------------------------------------ 주기적인 소리
@@ -159,7 +203,7 @@ namespace LastGamble.Presentation
             if (ecgEnabled && now >= _nextEcg)
             {
                 float volume = _hospital ? 0.45f : Mathf.Lerp(0.05f, 0.24f, danger);
-                _ecg.PlayOneShot(_ecgBeep, volume * masterVolume);
+                _ecg.PlayOneShot(_ecgBeep, volume * masterVolume * MusicGain);
                 _nextEcg = now + (_hospital ? 1.0f : Mathf.Lerp(2.2f, 0.6f, danger));
             }
 
@@ -167,7 +211,7 @@ namespace LastGamble.Presentation
             if (!_hospital && _playerCandles <= 2 && now >= _nextHeart)
             {
                 float bpm = _playerCandles >= 2 ? 78f : _playerCandles == 1 ? 104f : 128f;
-                _heart.PlayOneShot(_heartbeat, (_playerCandles >= 2 ? 0.35f : 0.55f) * masterVolume);
+                _heart.PlayOneShot(_heartbeat, (_playerCandles >= 2 ? 0.35f : 0.55f) * masterVolume * MusicGain);
                 _nextHeart = now + 60f / bpm;
             }
         }
@@ -180,7 +224,7 @@ namespace LastGamble.Presentation
             }
 
             _sfx.pitch = 1f + Random.Range(-pitchJitter, pitchJitter);
-            _sfx.PlayOneShot(clip, volume * masterVolume);
+            _sfx.PlayOneShot(clip, volume * masterVolume * SfxGain);
         }
 
         private AudioSource CreateSource(string name, bool loop)

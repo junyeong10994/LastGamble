@@ -38,8 +38,8 @@ namespace LastGamble.Game
             AIProfile profile = Find(context.Opponent);
             AIPersonality personality = _overridePersonality ?? (profile != null ? profile.Personality : AIPersonality.Default(context.Opponent));
             int iterations = profile != null ? profile.Iterations : HandStrengthEstimator.DefaultIterations;
-            float minThink = profile != null ? profile.MinThinkSeconds : 0.8f;
-            float maxThink = profile != null ? profile.MaxThinkSeconds : 1.5f;
+            float minThink = profile != null ? profile.MinThinkSeconds : AIProfile.DefaultMinThink;
+            float maxThink = profile != null ? profile.MaxThinkSeconds : AIProfile.DefaultMaxThink;
 
             float started = Time.time;
             double equity = HandStrengthEstimator.Estimate(context.HoleCards, context.Community, context.PeekedCard, _random, iterations);
@@ -71,6 +71,14 @@ namespace LastGamble.Game
             }
 
             onDecided(choice);
+        }
+
+        /// <summary>아이템 칸이 꽉 찼을 때 바꿀지 (AIBrain.ChooseSwap). 잠깐 생각하는 연출.</summary>
+        public IEnumerator ChooseSwap(ItemSwapContext context, Action<ItemType?> onChosen)
+        {
+            ItemType? discard = AIBrain.ChooseSwap(context.Held, context.Options, context.Incoming, context.OwnedCandles, context.StartingCandles);
+            yield return new WaitForSeconds(0.6f + (float)_random.NextDouble() * 0.6f);
+            onChosen(discard);
         }
 
         private AIProfile Find(OpponentId opponent)

@@ -12,8 +12,8 @@ namespace LastGamble.Presentation
     [RequireComponent(typeof(Camera))]
     public sealed class LowResCamera : MonoBehaviour
     {
-        [Tooltip("세로 해상도 (가로는 화면 비율에 맞춘다). 예: 270, 360")]
-        [SerializeField, Range(144, 1080)] private int targetHeight = 360;
+        [Tooltip("세로 해상도 (가로는 화면 비율에 맞춘다). 예: 270, 360. 플레이테스트에서 카드가 잘 안 보인다는 의견으로 360 → 432")]
+        [SerializeField, Range(144, 1080)] private int targetHeight = 432;
         [SerializeField] private RawImage output;
         [SerializeField] private Camera outputCamera;
         [SerializeField] private bool lowResEnabled = true;
