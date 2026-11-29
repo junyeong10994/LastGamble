@@ -140,10 +140,12 @@ namespace LastGamble.Game
             {
                 OpponentId opponent = Gauntlet[i];
                 MatchOutcome outcome = MatchOutcome.InProgress;
+                bool retrying = false;
                 while (outcome != MatchOutcome.PlayerWon)
                 {
                     State = GameFlowState.Match;
-                    yield return matchController.RunMatch(opponent, random, result => outcome = result);
+                    // 다시 도전할 때는 사신의 시작 대사를 생략한다 (플레이테스트 2차 의견)
+                    yield return matchController.RunMatch(opponent, random, result => outcome = result, retrying);
                     MatchFinished?.Invoke(opponent, outcome);
                     if (outcome != MatchOutcome.PlayerWon)
                     {
@@ -153,6 +155,8 @@ namespace LastGamble.Game
                         {
                             yield break;
                         }
+
+                        retrying = true;
                     }
                 }
 

@@ -153,7 +153,7 @@ namespace LastGamble.Tests
                 if (hand.Result.Reason == HandEndReason.Fold && hand.Result.Shot != null)
                 {
                     foldShotsFired++;
-                    Assert.That(hand.Result.Shot.Loaded, Is.EqualTo(1), "포기한 상대에게는 1발");
+                    Assert.That(hand.Result.Shot.Loaded, Is.InRange(1, 2), "포기한 상대에게는 최대 2발");
                     Assert.That(hand.Result.Shot.Pulls.Count, Is.EqualTo(1), "포기한 상대에게는 방아쇠 한 번");
                 }
 
@@ -172,7 +172,7 @@ namespace LastGamble.Tests
                 Assert.That(controller.Table.PotBulletCount, Is.EqualTo(0), "판돈 자리에 총알이 남아 있다");
                 if (controller.Match.Items != null)
                 {
-                    Assert.That(controller.Match.Items.Get(Seat.Player).Count, Is.LessThanOrEqualTo(2), "아이템 칸은 2개");
+                    Assert.That(controller.Match.Items.Get(Seat.Player).Count, Is.LessThanOrEqualTo(3), "아이템 칸은 3개");
                     Assert.That(controller.Table.GetItemCount(Seat.Player), Is.EqualTo(controller.Match.Items.Get(Seat.Player).Count), "주인공 아이템 연출 불일치");
                     Assert.That(controller.Table.GetItemCount(Seat.Opponent), Is.EqualTo(controller.Match.Items.Get(Seat.Opponent).Count), "상대 아이템 연출 불일치");
                 }

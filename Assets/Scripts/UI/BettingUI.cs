@@ -56,7 +56,9 @@ namespace LastGamble.UI
             raiseLabel.text = context.RaisesLeft > 0
                 ? (context.FacingRaise ? "다시 레이즈" : "레이즈") + " (총알 " + context.RaiseCost + "발)\n<size=17>이번 베팅 " + context.RaisesLeft + "번 남음</size>"
                 : "레이즈\n<size=17>이번 베팅은 더 못 올린다</size>";
-            foldLabel.text = "포기\n<size=17>총은 피하고, 다음 판 총알 " + context.BulletsAfterFold + "발</size>";
+            foldLabel.text = context.IsLegal(BetAction.Fold)
+                ? "포기\n<size=17>다음 판 총알 " + context.BulletsAfterFold + "발</size>"
+                : "포기 못 함\n<size=17>세 판 연속 포기는 안 된다</size>";
             SetButton(checkCallButton, checkCallLabel, context.IsLegal(BetAction.CheckCall));
             SetButton(raiseButton, raiseLabel, context.IsLegal(BetAction.Raise));
             SetButton(foldButton, foldLabel, context.IsLegal(BetAction.Fold));

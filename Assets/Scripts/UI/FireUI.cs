@@ -10,7 +10,7 @@ namespace LastGamble.UI
     /// <summary>
     /// 쇼다운에서 이겼을 때 장전 수를 고르는 버튼 (CLAUDE.md 4-9, 6-4): 1발 ~ 6발 (가진 총알까지만), 버튼마다 맞을 확률.
     /// 각성제를 가지고 있으면 켜고 끌 수 있다 (켜면 방아쇠 +1, 확률이 바뀐다). 장전 수 버튼을 누르면 곧바로 쏜다.
-    /// 상대가 포기했을 때는 "1발 쏘기 / 안 쏜다" 두 버튼만 보인다 (각성제 없음).
+    /// 상대가 포기했을 때는 "1발 쏘기 / 2발 쏘기 / 안 쏜다"만 보인다 (각성제 없음).
     /// </summary>
     public sealed class FireUI : MonoBehaviour
     {
@@ -82,7 +82,7 @@ namespace LastGamble.UI
         }
 
         /// <summary>
-        /// 상대가 포기했을 때: "N발 넣고 쏘기"(최대 maxLoad발, 보통 1발) 또는 "쏘지 않기"를 고를 때까지 기다린다. 쏘지 않으면 Load 0.
+        /// 상대가 포기했을 때: "N발 쏘기"(최대 maxLoad발, 기본 2발) 또는 "안 쏜다"를 고를 때까지 기다린다. 쏘지 않으면 Load 0.
         /// </summary>
         public IEnumerator WaitForFoldShot(int maxLoad, int bullets, int targetCandles, Action<ShotChoice> onChosen)
         {
