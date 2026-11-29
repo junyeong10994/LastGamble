@@ -223,11 +223,30 @@ namespace LastGamble.EditorTools
             SetFloat(layout, "candleSpacing", 0.045f);
             SetFloat(layout, "candleRowSpacing", 0.055f);
 
-            // 아이템 자리: 주인공은 오른쪽 앞, 상대는 (주인공이 볼 때) 왼쪽 뒤 — 서로 볼 수 있다. 4개씩 줄을 지어 계속 쌓인다
+            // 아이템 자리: 주인공은 오른쪽 앞, 상대는 (주인공이 볼 때) 왼쪽 뒤 — 서로 볼 수 있다 (칸 2개)
             Wire(layout, "playerItems", Empty("PlayerItems", root, new Vector3(0.3f, y, -0.3f)).transform);
             Wire(layout, "opponentItems", Empty("OpponentItems", root, new Vector3(-0.3f, y, 0.3f), new Vector3(0f, 180f, 0f)).transform);
+
+            // 총알 (판돈): 각자 카드 옆에 세워 둔다. 주인공은 카드와 아이템 사이, 상대는 그 반대편 (6발씩 줄)
+            Wire(layout, "playerBullets", Empty("PlayerBullets", root, new Vector3(0.15f, y, -0.24f)).transform);
+            Wire(layout, "opponentBullets", Empty("OpponentBullets", root, new Vector3(-0.15f, y, 0.24f), new Vector3(0f, 180f, 0f)).transform);
+
+            // 리볼버: 평소에는 공용 카드 오른쪽에 눕혀 두고(총구는 사신 쪽), 쏠 때 들어 올린다 (CLAUDE.md 6-7)
+            Wire(layout, "revolverRest", Empty("RevolverRest", root, new Vector3(0.21f, y + 0.026f, 0.04f), new Vector3(0f, -90f, 90f)).transform);
+            Wire(layout, "playerAim", Empty("PlayerAim", root, PlayerAimPosition).transform);
+            Wire(layout, "opponentAim", Empty("OpponentAim", root, OpponentAimPosition).transform);
+            Wire(layout, "opponentHead", Empty("OpponentHead", root, OpponentHeadPosition).transform);
             refs.Layout = layout;
         }
+
+        /// <summary>내가 쏠 때 리볼버를 드는 자리: 카메라 앞 오른쪽 아래.</summary>
+        public static readonly Vector3 PlayerAimPosition = new Vector3(0.13f, 1.04f, -0.47f);
+
+        /// <summary>상대가 쏠 때 리볼버가 떠 있는 자리: 상대 가슴 앞 (나를 겨눈다).</summary>
+        public static readonly Vector3 OpponentAimPosition = new Vector3(0.1f, 1.06f, 0.5f);
+
+        /// <summary>상대 얼굴 (내가 겨누는 곳).</summary>
+        public static readonly Vector3 OpponentHeadPosition = new Vector3(0f, 1.33f, 0.92f);
 
         // ------------------------------------------------------------------ 카메라
 
@@ -320,7 +339,7 @@ namespace LastGamble.EditorTools
             Wire(hud, "potText", Label("Pot", hudRect, string.Empty, 28, TextAnchor.UpperRight, AccentColor, new Vector2(1f, 1f), new Vector2(-36f, -30f), new Vector2(700f, 40f)));
             Wire(hud, "candleText", Label("Candles", hudRect, string.Empty, 22, TextAnchor.UpperRight, DimTextColor, new Vector2(1f, 1f), new Vector2(-36f, -72f), new Vector2(700f, 34f)));
             // 행동 기록과 판정 결과는 상대 얼굴·테이블·왼쪽의 사신을 가리지 않도록 비어 있는 오른쪽 어둠에 둔다
-            Wire(hud, "actionText", Label("Action", hudRect, string.Empty, 30, TextAnchor.UpperRight, TextColor, new Vector2(1f, 0.5f), new Vector2(-40f, 340f), new Vector2(640f, 44f)));
+            Wire(hud, "actionText", Label("Action", hudRect, string.Empty, 30, TextAnchor.UpperRight, TextColor, new Vector2(1f, 0.5f), new Vector2(-40f, 340f), new Vector2(860f, 44f)));
             Wire(hud, "resultText", Label("Result", hudRect, string.Empty, 30, TextAnchor.UpperRight, AccentColor, new Vector2(1f, 0.5f), new Vector2(-40f, 190f), new Vector2(640f, 200f)));
             Wire(hud, "noteText", Label("Note", hudRect, string.Empty, 24, TextAnchor.UpperRight, new Color(0.95f, 0.6f, 0.45f), new Vector2(1f, 0.5f), new Vector2(-40f, -20f), new Vector2(640f, 120f)));
             refs.Hud = hud;
@@ -328,11 +347,11 @@ namespace LastGamble.EditorTools
             // 베팅 버튼
             RectTransform bettingRoot = Stretch("Betting", ui);
             var betting = bettingRoot.gameObject.AddComponent<BettingUI>();
-            RectTransform panel = Rect("Panel", bettingRoot, new Vector2(0.5f, 0f), new Vector2(0f, 24f), new Vector2(860f, 150f));
-            Text prompt = Label("Prompt", panel, "당신의 차례", 26, TextAnchor.MiddleCenter, AccentColor, new Vector2(0.5f, 1f), new Vector2(0f, -14f), new Vector2(840f, 36f));
-            Button checkCall = Button("CheckCall", panel, "체크", new Vector2(0.5f, 0f), new Vector2(-280f, 10f), new Vector2(250f, 72f), out Text checkCallLabel);
-            Button raise = Button("Raise", panel, "레이즈 (+1)", new Vector2(0.5f, 0f), new Vector2(0f, 10f), new Vector2(250f, 72f), out Text raiseLabel);
-            Button fold = Button("Fold", panel, "포기", new Vector2(0.5f, 0f), new Vector2(280f, 10f), new Vector2(250f, 72f), out Text foldLabel);
+            RectTransform panel = Rect("Panel", bettingRoot, new Vector2(0.5f, 0f), new Vector2(0f, 24f), new Vector2(900f, 160f));
+            Text prompt = Label("Prompt", panel, "당신의 차례", 26, TextAnchor.MiddleCenter, AccentColor, new Vector2(0.5f, 1f), new Vector2(0f, -14f), new Vector2(1200f, 36f));
+            Button checkCall = Button("CheckCall", panel, "체크", new Vector2(0.5f, 0f), new Vector2(-295f, 10f), new Vector2(275f, 88f), out Text checkCallLabel, 26);
+            Button raise = Button("Raise", panel, "레이즈 (총알 1발)", new Vector2(0.5f, 0f), new Vector2(0f, 10f), new Vector2(275f, 88f), out Text raiseLabel, 26);
+            Button fold = Button("Fold", panel, "포기", new Vector2(0.5f, 0f), new Vector2(295f, 10f), new Vector2(275f, 88f), out Text foldLabel, 26);
             Wire(betting, "panel", panel.gameObject);
             Wire(betting, "checkCallButton", checkCall);
             Wire(betting, "raiseButton", raise);
@@ -342,7 +361,7 @@ namespace LastGamble.EditorTools
             Wire(betting, "foldLabel", foldLabel);
             Wire(betting, "promptText", prompt);
 
-            // 아이템 버튼 (오른쪽 아래, 종류별 1개 = 최대 3개, 개수 표시)
+            // 아이템 버튼 (오른쪽 아래, 종류별 1개, 개수 표시)
             Button item0 = Button("Item0", bettingRoot, "아이템", new Vector2(1f, 0f), new Vector2(-36f, 206f), new Vector2(300f, 74f), out Text item0Label, 26);
             Button item1 = Button("Item1", bettingRoot, "아이템", new Vector2(1f, 0f), new Vector2(-36f, 120f), new Vector2(300f, 74f), out Text item1Label, 26);
             Button item2 = Button("Item2", bettingRoot, "아이템", new Vector2(1f, 0f), new Vector2(-36f, 34f), new Vector2(300f, 74f), out Text item2Label, 26);
@@ -369,6 +388,29 @@ namespace LastGamble.EditorTools
             WireArray(swap, "labels", swapLabels);
             swapPanel.gameObject.SetActive(false);
             refs.ItemSwap = swap;
+
+            // 쇼다운에서 이겼을 때: 장전 수 1~6발 (맞을 확률 표시) + 각성제 켜기/끄기 (CLAUDE.md 6-4)
+            RectTransform fireRoot = Stretch("Fire", ui);
+            var fire = fireRoot.gameObject.AddComponent<FireUI>();
+            RectTransform firePanel = Rect("Panel", fireRoot, new Vector2(0.5f, 0f), new Vector2(0f, 24f), new Vector2(1000f, 170f));
+            Text firePrompt = Label("Prompt", firePanel, string.Empty, 26, TextAnchor.MiddleCenter, AccentColor, new Vector2(0.5f, 1f), new Vector2(0f, -10f), new Vector2(1400f, 36f));
+            var loadButtons = new Object[6];
+            var loadLabels = new Object[6];
+            for (int i = 0; i < 6; i++)
+            {
+                loadButtons[i] = Button("Load" + (i + 1), firePanel, (i + 1) + "발", new Vector2(0.5f, 0f), new Vector2((i - 2.5f) * 162f, 10f), new Vector2(150f, 106f), out Text loadLabel, 28);
+                loadLabels[i] = loadLabel;
+            }
+
+            Button stimulant = Button("Stimulant", firePanel, "각성제", new Vector2(1f, 0f), new Vector2(330f, 10f), new Vector2(300f, 106f), out Text stimulantLabel, 24);
+            Wire(fire, "panel", firePanel.gameObject);
+            Wire(fire, "promptText", firePrompt);
+            WireArray(fire, "loadButtons", loadButtons);
+            WireArray(fire, "loadLabels", loadLabels);
+            Wire(fire, "stimulantButton", stimulant);
+            Wire(fire, "stimulantLabel", stimulantLabel);
+            firePanel.gameObject.SetActive(false);
+            refs.Fire = fire;
 
             // 화면 페이드 (항상 맨 위)
             Image fadeImage = StretchPanel("Fader", ui, Color.black);
@@ -521,12 +563,16 @@ namespace LastGamble.EditorTools
             Wire(match, "dealer", refs.Dealer);
             Wire(match, "dealerLines", LoadText(StoryDir + "/DealerLines.txt"));
             Wire(match, "audioDirector", refs.Audio);
+            Wire(match, "cameraDirector", refs.Director);
+            Wire(match, "fader", refs.Fader);
             refs.Match = match;
 
             var flow = systems.AddComponent<GameFlowManager>();
             Wire(flow, "matchController", match);
             Wire(flow, "betting", refs.Betting);
             Wire(flow, "itemSwap", refs.ItemSwap);
+            Wire(flow, "fireUI", refs.Fire);
+            Wire(flow, "ruleConfig", GetOrCreateAsset<RuleConfigAsset>(RuleConfigAsset.AssetPath));
             Wire(flow, "hud", refs.Hud);
             Wire(flow, "subtitle", refs.Subtitle);
             Wire(flow, "fader", refs.Fader);
@@ -599,6 +645,7 @@ namespace LastGamble.EditorTools
             public SubtitleUI Subtitle;
             public BettingUI Betting;
             public ItemSwapUI ItemSwap;
+            public FireUI Fire;
             public ScreenFader Fader;
             public ChoicePanel Choice;
             public SettingsPanel Settings;

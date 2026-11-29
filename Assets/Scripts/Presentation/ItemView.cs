@@ -6,7 +6,7 @@ namespace LastGamble.Presentation
 {
     /// <summary>
     /// 테이블 위 아이템 실물 (서로 볼 수 있다, CLAUDE.md 4-8). 임시 모델은 기본 도형으로 만든다.
-    /// 박카스 병은 실제 상품 디자인·로고를 따라 하지 않은 일반 갈색 병이다.
+    /// 라이터, 담배 갑, 각성제 주사기.
     /// </summary>
     public sealed class ItemView : MonoBehaviour
     {
@@ -31,21 +31,26 @@ namespace LastGamble.Presentation
                     Part(PrimitiveType.Cylinder, root.transform, new Vector3(0.01f, 0.074f, 0f), new Vector3(0.006f, 0.012f, 0.006f), tint(new Color(0.92f, 0.9f, 0.86f), 0.1f));
                     break;
                 default:
-                    Part(PrimitiveType.Cylinder, root.transform, new Vector3(0f, 0.032f, 0f), new Vector3(0.028f, 0.032f, 0.028f), tint(new Color(0.32f, 0.16f, 0.05f), 0.8f));
-                    Part(PrimitiveType.Cylinder, root.transform, new Vector3(0f, 0.072f, 0f), new Vector3(0.014f, 0.01f, 0.014f), tint(new Color(0.32f, 0.16f, 0.05f), 0.8f));
-                    Part(PrimitiveType.Cylinder, root.transform, new Vector3(0f, 0.084f, 0f), new Vector3(0.016f, 0.003f, 0.016f), tint(new Color(0.7f, 0.58f, 0.22f), 0.6f));
+                    // 각성제: 테이블에 눕혀 둔 주사기 (뿌연 통 + 붉은 약 + 바늘 + 밀대)
+                    Quaternion lying = Quaternion.Euler(0f, 0f, 90f);
+                    Part(PrimitiveType.Cylinder, root.transform, new Vector3(0f, 0.009f, 0f), new Vector3(0.016f, 0.028f, 0.016f), tint(new Color(0.78f, 0.8f, 0.76f), 0.85f), lying);
+                    Part(PrimitiveType.Cylinder, root.transform, new Vector3(0.006f, 0.009f, 0f), new Vector3(0.012f, 0.02f, 0.012f), tint(new Color(0.55f, 0.04f, 0.04f), 0.7f), lying);
+                    Part(PrimitiveType.Cylinder, root.transform, new Vector3(0.036f, 0.009f, 0f), new Vector3(0.0025f, 0.012f, 0.0025f), tint(new Color(0.72f, 0.72f, 0.74f), 0.9f), lying);
+                    Part(PrimitiveType.Cylinder, root.transform, new Vector3(-0.034f, 0.009f, 0f), new Vector3(0.006f, 0.008f, 0.006f), tint(new Color(0.85f, 0.85f, 0.82f), 0.4f), lying);
+                    Part(PrimitiveType.Cylinder, root.transform, new Vector3(-0.043f, 0.009f, 0f), new Vector3(0.018f, 0.0015f, 0.018f), tint(new Color(0.85f, 0.85f, 0.82f), 0.4f), lying);
                     break;
             }
 
             return view;
         }
 
-        private static void Part(PrimitiveType type, Transform parent, Vector3 position, Vector3 scale, Material material)
+        private static void Part(PrimitiveType type, Transform parent, Vector3 position, Vector3 scale, Material material, Quaternion? rotation = null)
         {
             GameObject part = GameObject.CreatePrimitive(type);
             Destroy(part.GetComponent<Collider>());
             part.transform.SetParent(parent, false);
             part.transform.localPosition = position;
+            part.transform.localRotation = rotation ?? Quaternion.identity;
             part.transform.localScale = scale;
             part.GetComponent<MeshRenderer>().sharedMaterial = material;
         }

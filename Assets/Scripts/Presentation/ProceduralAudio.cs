@@ -175,6 +175,149 @@ namespace LastGamble.Presentation
             return Create("Drag", Normalize(data, 0.8f));
         }
 
+        // ------------------------------------------------------------------ 리볼버 (CLAUDE.md 6-5)
+
+        /// <summary>총성: 아주 짧은 터짐 + 낮은 쿵 + 방 안에 남는 울림.</summary>
+        public static AudioClip Gunshot(int seed)
+        {
+            const float duration = 1.6f;
+            int count = (int)(SampleRate * duration);
+            var data = new float[count];
+            var random = new System.Random(seed);
+            float low = 0f;
+            float tail = 0f;
+            for (int i = 0; i < count; i++)
+            {
+                float t = i / (float)SampleRate;
+                float white = (float)random.NextDouble() * 2f - 1f;
+                low += (white - low) * 0.35f;
+                tail += (white - tail) * 0.05f;
+                float crack = white * Mathf.Exp(-t * 55f) * 1.4f;
+                float body = low * Mathf.Exp(-t * 9f);
+                float boom = Mathf.Sin(2f * Mathf.PI * (62f - 20f * t) * t) * Mathf.Exp(-t * 7f) * 1.3f;
+                float room = tail * Mathf.Exp(-t * 2.4f) * 1.6f;
+                data[i] = (float)System.Math.Tanh((crack + body + boom + room) * 2.2f);
+            }
+
+            return Create("Gunshot", Normalize(data, 0.95f));
+        }
+
+        /// <summary>빈 약실: 공이가 쇠를 때리는 짧은 "딸깍".</summary>
+        public static AudioClip DryFire()
+        {
+            const float duration = 0.12f;
+            int count = (int)(SampleRate * duration);
+            var data = new float[count];
+            var random = new System.Random(31);
+            for (int i = 0; i < count; i++)
+            {
+                float t = i / (float)SampleRate;
+                float white = (float)random.NextDouble() * 2f - 1f;
+                float click = white * Mathf.Exp(-t * 160f) + Mathf.Sin(2f * Mathf.PI * 2400f * t) * Mathf.Exp(-t * 90f) * 0.6f
+                    + Mathf.Sin(2f * Mathf.PI * 3700f * t) * Mathf.Exp(-t * 120f) * 0.35f;
+                data[i] = click;
+            }
+
+            return Create("DryFire", Normalize(data, 0.8f));
+        }
+
+        /// <summary>공이치기를 젖히는 "철컥".</summary>
+        public static AudioClip Hammer()
+        {
+            const float duration = 0.16f;
+            int count = (int)(SampleRate * duration);
+            var data = new float[count];
+            var random = new System.Random(32);
+            for (int i = 0; i < count; i++)
+            {
+                float t = i / (float)SampleRate;
+                float white = (float)random.NextDouble() * 2f - 1f;
+                float first = white * Mathf.Exp(-t * 120f) * 0.7f;
+                float t2 = Mathf.Max(0f, t - 0.05f);
+                float second = t > 0.05f ? (Mathf.Sin(2f * Mathf.PI * 1800f * t2) + white * 0.6f) * Mathf.Exp(-t2 * 110f) : 0f;
+                data[i] = first + second;
+            }
+
+            return Create("Hammer", Normalize(data, 0.7f));
+        }
+
+        /// <summary>실린더가 도는 드르륵 소리 (짧은 딸깍이 점점 느려진다).</summary>
+        public static AudioClip CylinderSpin(int seed)
+        {
+            const float duration = 1.1f;
+            int count = (int)(SampleRate * duration);
+            var data = new float[count];
+            var random = new System.Random(seed);
+            float next = 0f;
+            float interval = 0.028f;
+            while (next < duration - 0.02f)
+            {
+                int start = (int)(next * SampleRate);
+                float pitch = 2600f + (float)random.NextDouble() * 500f;
+                for (int i = start; i < count && i < start + SampleRate / 40; i++)
+                {
+                    float t = (i - start) / (float)SampleRate;
+                    data[i] += (Mathf.Sin(2f * Mathf.PI * pitch * t) * 0.6f + ((float)random.NextDouble() * 2f - 1f) * 0.5f) * Mathf.Exp(-t * 170f);
+                }
+
+                next += interval;
+                interval *= 1.09f; // 점점 느려진다
+            }
+
+            return Create("CylinderSpin", Normalize(data, 0.6f));
+        }
+
+        /// <summary>쇠붙이 부딪치는 맑은 소리 (총알을 놓거나 약실에 넣을 때). pitch가 높을수록 가볍다.</summary>
+        public static AudioClip Clink(string name, float pitch, float duration, float gain)
+        {
+            int count = (int)(SampleRate * duration);
+            var data = new float[count];
+            for (int i = 0; i < count; i++)
+            {
+                float t = i / (float)SampleRate;
+                float attack = Mathf.Clamp01(t / 0.002f);
+                data[i] = (Mathf.Sin(2f * Mathf.PI * pitch * t) + 0.6f * Mathf.Sin(2f * Mathf.PI * pitch * 2.76f * t) + 0.3f * Mathf.Sin(2f * Mathf.PI * pitch * 5.4f * t))
+                    * attack * Mathf.Exp(-t * 28f);
+            }
+
+            return Create(name, Normalize(data, gain));
+        }
+
+        /// <summary>총에 맞은 뒤의 이명 (높은 "삐이—"가 천천히 사라진다).</summary>
+        public static AudioClip Tinnitus()
+        {
+            const float duration = 3.5f;
+            int count = (int)(SampleRate * duration);
+            var data = new float[count];
+            for (int i = 0; i < count; i++)
+            {
+                float t = i / (float)SampleRate;
+                float envelope = Mathf.Clamp01(t / 0.3f) * Mathf.Exp(-t * 0.9f);
+                data[i] = (Mathf.Sin(2f * Mathf.PI * 3900f * t) + 0.2f * Mathf.Sin(2f * Mathf.PI * 3912f * t)) * envelope;
+            }
+
+            return Create("Tinnitus", Normalize(data, 0.35f));
+        }
+
+        /// <summary>각성제: 주사기를 꽂는 짧은 소리 + 심장이 크게 한 번 뛴다.</summary>
+        public static AudioClip Stimulant()
+        {
+            const float duration = 1.1f;
+            int count = (int)(SampleRate * duration);
+            var data = new float[count];
+            var random = new System.Random(33);
+            for (int i = 0; i < count; i++)
+            {
+                float t = i / (float)SampleRate;
+                float hiss = t < 0.25f ? ((float)random.NextDouble() * 2f - 1f) * Mathf.Exp(-t * 14f) * 0.35f : 0f;
+                data[i] = hiss;
+            }
+
+            AddThump(data, 0.42f, 48f, 1.2f);
+            AddThump(data, 0.68f, 44f, 0.9f);
+            return Create("Stimulant", Normalize(data, 0.9f));
+        }
+
         private static void AddThump(float[] data, float start, float frequency, float gain)
         {
             int offset = (int)(start * SampleRate);

@@ -4,14 +4,11 @@ using System.Collections.Generic;
 namespace LastGamble.Core
 {
     /// <summary>
-    /// 한 판의 진행 단계 (CLAUDE.md 4-4). 베팅 단계는 Bet(), 나머지는 Advance()로 진행한다.
+    /// 한 판의 진행 단계 (CLAUDE.md 4-4). 베팅 단계는 Bet(), 발사 단계는 Fire(), 나머지는 Advance()로 진행한다.
     /// </summary>
     public enum HandPhase
     {
-        /// <summary>다음 Advance(): 참가비 (각자 촛불 1개).</summary>
-        Ante,
-
-        /// <summary>다음 Advance(): 선 → 후 → 선 → 후 순서로 2장씩 배분.</summary>
+        /// <summary>다음 Advance(): 선 → 후 → 선 → 후 순서로 2장씩 배분 (참가비 없음).</summary>
         Deal,
 
         /// <summary>첫 번째 베팅. Bet()을 기다린다.</summary>
@@ -23,10 +20,13 @@ namespace LastGamble.Core
         /// <summary>두 번째 베팅. Bet()을 기다린다.</summary>
         SecondBetting,
 
-        /// <summary>다음 Advance(): 쇼다운 (족보 판정과 판돈 정산).</summary>
+        /// <summary>다음 Advance(): 쇼다운 (족보 판정, 걸린 총알 정산).</summary>
         Showdown,
 
-        /// <summary>판이 끝났다. Result를 확인한다.</summary>
+        /// <summary>쇼다운 승자가 리볼버로 패자를 쏜다. Fire()를 기다린다 (각성제는 이때 쓴다).</summary>
+        Firing,
+
+        /// <summary>판이 끝났다 (총알 지급까지). Result를 확인한다.</summary>
         Complete,
     }
 
@@ -50,10 +50,12 @@ namespace LastGamble.Core
         public Card Card { get; }
     }
 
-    /// <summary>한 판의 결과.</summary>
+    /// <summary>한 판의 결과. 쇼다운 직후(발사 전)부터 채워지고, 발사·총알 지급까지 끝나면 완성된다.</summary>
     public sealed class HandResult
     {
-        internal HandResult(HandEndReason reason, Seat? winner, Seat? foldedBy, int pot, HandValue? playerHand, HandValue? opponentHand, int bacchusExtra)
+        private readonly int[] _granted = new int[2];
+
+        internal HandResult(HandEndReason reason, Seat? winner, Seat? foldedBy, int pot, HandValue? playerHand, HandValue? opponentHand)
         {
             Reason = reason;
             Winner = winner;
@@ -61,15 +63,11 @@ namespace LastGamble.Core
             Pot = pot;
             PlayerHand = playerHand;
             OpponentHand = opponentHand;
-            BacchusExtra = bacchusExtra;
         }
-
-        /// <summary>박카스 추가 정산으로 패자가 승자에게 더 넘긴 촛불 수 (없으면 0).</summary>
-        public int BacchusExtra { get; }
 
         public HandEndReason Reason { get; }
 
-        /// <summary>이긴 자리. 무승부(판돈을 반씩 나눔)면 null.</summary>
+        /// <summary>이긴 자리 (포기한 쪽의 상대, 또는 쇼다운 승자). 무승부면 null.</summary>
         public Seat? Winner { get; }
 
         public bool IsSplit => !Winner.HasValue;
@@ -77,7 +75,7 @@ namespace LastGamble.Core
         /// <summary>포기한 자리 (포기로 끝나지 않았으면 null).</summary>
         public Seat? FoldedBy { get; }
 
-        /// <summary>정산된 판돈 크기.</summary>
+        /// <summary>정산된 판돈 (총알).</summary>
         public int Pot { get; }
 
         /// <summary>쇼다운 때의 주인공 족보 (포기로 끝났으면 null — 카드 공개 없음).</summary>
@@ -86,6 +84,20 @@ namespace LastGamble.Core
         /// <summary>쇼다운 때의 상대 족보 (포기로 끝났으면 null — 카드 공개 없음).</summary>
         public HandValue? OpponentHand { get; }
 
+        /// <summary>쇼다운 승자의 발사 (포기·무승부면 null).</summary>
+        public ShotResult Shot { get; internal set; }
+
+        /// <summary>판이 끝날 때 이 자리가 받은 총알 (+3, 포기한 쪽은 +2).</summary>
+        public int GetGranted(Seat seat)
+        {
+            return _granted[(int)seat];
+        }
+
+        internal void SetGranted(Seat seat, int amount)
+        {
+            _granted[(int)seat] = amount;
+        }
+
         public HandValue? GetHand(Seat seat)
         {
             return seat == Seat.Player ? PlayerHand : OpponentHand;
@@ -93,125 +105,40 @@ namespace LastGamble.Core
     }
 
     /// <summary>
-    /// 한 판 (CLAUDE.md 4-4): 참가비 → 배분 → 첫 번째 베팅 → 공용 카드 공개 → 두 번째 베팅 → 쇼다운.
+    /// 한 판 (CLAUDE.md 4-4, 총알 룰렛): 배분 → 첫 번째 베팅 → 공용 카드 공개 → 두 번째 베팅 → 쇼다운 → 발사 → 총알 지급.
     /// 사신전 특수 규칙(communityAfterSecondBetting)이면 공용 카드를 두 번째 베팅이 끝난 뒤에 공개한다.
-    /// 베팅 중 누군가 포기하면 즉시 끝나고 상대가 판돈을 가져간다 (카드 공개 없음).
+    /// 베팅 중 누군가 포기하면 즉시 끝나고 걸린 총알은 상대가 가져간다 (카드 공개·발사 없음).
+    /// 무승부면 걸린 총알을 각자 돌려받고 발사는 없다.
     /// </summary>
     public sealed class HandState
     {
-        public const int AnteAmount = 1;
         public const int HoleCardCount = 2;
 
         private readonly CandleLedger _candles;
+        private readonly BulletLedger _bullets;
         private readonly Deck _deck;
         private readonly ItemInventory _items;
+        private readonly RuleConfig _rules;
         private readonly List<Card>[] _holeCards = { new List<Card>(HoleCardCount), new List<Card>(HoleCardCount) };
         private readonly List<DealtCard> _dealOrder = new List<DealtCard>(HoleCardCount * 2);
-        private readonly ItemType?[] _usedItems = new ItemType?[2];
+        private readonly bool[,] _used = new bool[2, 3];
         private readonly Card[] _peeked = new Card[2];
 
-        public HandState(Seat first, CandleLedger candles, Deck deck, bool communityAfterSecondBetting)
-            : this(first, candles, deck, communityAfterSecondBetting, null)
-        {
-        }
-
-        /// <param name="items">양쪽 아이템 (아이템이 없는 승부면 null).</param>
-        public HandState(Seat first, CandleLedger candles, Deck deck, bool communityAfterSecondBetting, ItemInventory items)
+        public HandState(Seat first, CandleLedger candles, BulletLedger bullets, Deck deck, bool communityAfterSecondBetting, ItemInventory items = null, RuleConfig rules = null)
         {
             _candles = candles ?? throw new ArgumentNullException(nameof(candles));
+            _bullets = bullets ?? throw new ArgumentNullException(nameof(bullets));
             _deck = deck ?? throw new ArgumentNullException(nameof(deck));
-            if (candles.Pot != 0)
+            if (bullets.Pot != 0)
             {
-                throw new InvalidOperationException("이전 판의 판돈이 정산되지 않았다: " + candles.Pot);
+                throw new InvalidOperationException("이전 판의 판돈이 정산되지 않았다: " + bullets.Pot);
             }
 
             First = first;
             CommunityAfterSecondBetting = communityAfterSecondBetting;
             _items = items;
-            Phase = HandPhase.Ante;
-        }
-
-        // ------------------------------------------------------------------ 아이템 (CLAUDE.md 4-8)
-
-        public bool ItemsEnabled => _items != null;
-
-        /// <summary>이번 판에 박카스 효과가 걸렸는지 (양쪽이 모두 써도 2배 한 번).</summary>
-        public bool BacchusActive { get; private set; }
-
-        /// <summary>이번 판에 이 자리가 쓴 아이템 (한 판에 1개만).</summary>
-        public ItemType? GetUsedItem(Seat seat)
-        {
-            return _usedItems[(int)seat];
-        }
-
-        /// <summary>viewer가 담배로 엿본 상대 카드 (없으면 null). AI는 이 카드만 확정 정보로 쓸 수 있다.</summary>
-        public Card GetPeekedCard(Seat viewer)
-        {
-            return _peeked[(int)viewer];
-        }
-
-        /// <summary>
-        /// 지금 이 아이템을 쓸 수 있는지: 자기 베팅 차례에 행동하기 전, 한 판에 1개, 가지고 있을 때.
-        /// 담배는 상대 카드가 공개되기 전(베팅 중)이어야 한다. 라이터는 목숨(판돈에 건 촛불 포함)이 처음 개수보다 적을 때만.
-        /// </summary>
-        public bool CanUseItem(Seat seat, ItemType item)
-        {
-            if (_items == null || !IsBetting || CurrentRound.CurrentActor != seat || _usedItems[(int)seat].HasValue || !_items.Contains(seat, item))
-            {
-                return false;
-            }
-
-            return item != ItemType.Lighter || _candles.CanAddCandle(seat);
-        }
-
-        /// <summary>지금 쓸 수 있는 아이템 목록 (중복 없음).</summary>
-        public IReadOnlyList<ItemType> GetUsableItems(Seat seat)
-        {
-            var usable = new List<ItemType>(3);
-            foreach (ItemType item in new[] { ItemType.Lighter, ItemType.Cigarette, ItemType.Bacchus })
-            {
-                if (CanUseItem(seat, item))
-                {
-                    usable.Add(item);
-                }
-            }
-
-            return usable;
-        }
-
-        public ItemUse UseItem(Seat seat, ItemType item, IRandom random)
-        {
-            if (!CanUseItem(seat, item))
-            {
-                throw new InvalidOperationException(seat + "은(는) 지금 " + item + "을(를) 쓸 수 없다.");
-            }
-
-            _items.Remove(seat, item);
-            _usedItems[(int)seat] = item;
-            Card peeked = null;
-            int peekedIndex = -1;
-            switch (item)
-            {
-                case ItemType.Lighter:
-                    _candles.AddCandle(seat);
-                    break;
-                case ItemType.Cigarette:
-                    if (random == null)
-                    {
-                        throw new ArgumentNullException(nameof(random));
-                    }
-
-                    List<Card> opponentCards = _holeCards[(int)seat.Other()];
-                    peekedIndex = random.Next(opponentCards.Count);
-                    peeked = opponentCards[peekedIndex];
-                    _peeked[(int)seat] = peeked;
-                    break;
-                default:
-                    BacchusActive = true;
-                    break;
-            }
-
-            return new ItemUse(seat, item, peeked, peekedIndex);
+            _rules = rules ?? RuleConfig.Default;
+            Phase = HandPhase.Deal;
         }
 
         /// <summary>이번 판의 선 (카드를 먼저 받고 베팅도 먼저 한다).</summary>
@@ -228,6 +155,12 @@ namespace LastGamble.Core
         public bool IsComplete => Phase == HandPhase.Complete;
 
         public bool IsBetting => Phase == HandPhase.FirstBetting || Phase == HandPhase.SecondBetting;
+
+        /// <summary>쇼다운 승자의 발사를 기다리는 중인지.</summary>
+        public bool IsAwaitingShot => Phase == HandPhase.Firing;
+
+        /// <summary>쏠 자리 (발사 단계가 아니면 null).</summary>
+        public Seat? Shooter => Phase == HandPhase.Firing ? Result.Winner : null;
 
         /// <summary>공개된 공용 카드 (아직 공개 전이면 null).</summary>
         public Card Community { get; private set; }
@@ -258,10 +191,14 @@ namespace LastGamble.Core
         /// <summary>배분된 순서 그대로의 기록.</summary>
         public IReadOnlyList<DealtCard> DealOrder => _dealOrder;
 
-        /// <summary>판 결과 (끝나기 전에는 null).</summary>
+        /// <summary>판 결과. 쇼다운(또는 포기) 전에는 null, 발사 단계에서는 발사 전 결과.</summary>
         public HandResult Result { get; private set; }
 
         public CandleLedger Candles => _candles;
+
+        public BulletLedger Bullets => _bullets;
+
+        public RuleConfig Rules => _rules;
 
         /// <summary>
         /// 이 자리의 비공개 카드. 표시·판정용이며, AI는 상대(주인공) 카드를 여기서 읽으면 안 된다 (CLAUDE.md 5-1).
@@ -271,17 +208,13 @@ namespace LastGamble.Core
             return _holeCards[(int)seat];
         }
 
-        /// <summary>베팅이 아닌 단계를 한 단계 진행한다 (참가비 / 배분 / 공용 카드 공개 / 쇼다운).</summary>
+        // ------------------------------------------------------------------ 진행
+
+        /// <summary>베팅·발사가 아닌 단계를 한 단계 진행한다 (배분 / 공용 카드 공개 / 쇼다운).</summary>
         public void Advance()
         {
             switch (Phase)
             {
-                case HandPhase.Ante:
-                    _candles.Bet(First, AnteAmount);
-                    _candles.Bet(Second, AnteAmount);
-                    Phase = HandPhase.Deal;
-                    break;
-
                 case HandPhase.Deal:
                     for (int i = 0; i < HoleCardCount; i++)
                     {
@@ -289,7 +222,7 @@ namespace LastGamble.Core
                         DealTo(Second);
                     }
 
-                    FirstRound = new BettingRound(First, _candles);
+                    FirstRound = new BettingRound(First, _bullets, _rules.MaxRaisesPerRound);
                     Phase = HandPhase.FirstBetting;
                     break;
 
@@ -314,6 +247,9 @@ namespace LastGamble.Core
                 case HandPhase.SecondBetting:
                     throw new InvalidOperationException("베팅 단계에서는 Bet()으로 진행해야 한다.");
 
+                case HandPhase.Firing:
+                    throw new InvalidOperationException("발사 단계에서는 Fire()로 진행해야 한다.");
+
                 default:
                     throw new InvalidOperationException("이미 끝난 판이다.");
             }
@@ -337,6 +273,182 @@ namespace LastGamble.Core
             return record;
         }
 
+        // ------------------------------------------------------------------ 발사 (CLAUDE.md 4-9)
+
+        /// <summary>쏠 자리가 장전할 수 있는 최대 수 (6발, 가진 총알이 적으면 가진 만큼).</summary>
+        public int MaxLoad
+        {
+            get
+            {
+                Seat? shooter = Shooter;
+                return shooter.HasValue ? Math.Min(Revolver.Chambers, _bullets.Get(shooter.Value)) : 0;
+            }
+        }
+
+        /// <summary>이번 발사에서 방아쇠를 당길 횟수 (1 + 이번 판에 쓴 각성제).</summary>
+        public int PullCount
+        {
+            get
+            {
+                Seat? shooter = Shooter;
+                return 1 + (shooter.HasValue && HasUsed(shooter.Value, ItemType.Stimulant) ? 1 : 0);
+            }
+        }
+
+        /// <summary>
+        /// 쇼다운 승자가 load발(1~6, 가진 총알까지)을 넣고 실린더를 돌려 패자에게 쏜다.
+        /// 맞을 때마다 패자 촛불 -1 (각성제로 두 번째 방아쇠도 맞으면 -1 더, 패자 촛불이 0이 되면 멈춘다).
+        /// 넣은 총알은 맞았든 아니든 모두 사라진다. 발사 뒤 총알 지급까지 마치고 판이 끝난다.
+        /// </summary>
+        public ShotResult Fire(int load, IRandom random)
+        {
+            if (Phase != HandPhase.Firing)
+            {
+                throw new InvalidOperationException("지금은 발사 단계가 아니다: " + Phase);
+            }
+
+            if (random == null)
+            {
+                throw new ArgumentNullException(nameof(random));
+            }
+
+            if (load < 1 || load > MaxLoad)
+            {
+                throw new ArgumentOutOfRangeException(nameof(load), load, "장전은 1~" + MaxLoad + "발.");
+            }
+
+            Seat shooter = Result.Winner.Value;
+            Seat target = shooter.Other();
+            int pullCount = PullCount;
+            _bullets.Spend(shooter, load);
+            bool[] chambers = Revolver.Load(load, random);
+            int start = random.Next(Revolver.Chambers);
+            var pulls = new List<bool>(pullCount);
+            int lost = 0;
+            for (int i = 0; i < pullCount; i++)
+            {
+                bool hit = chambers[(start + i) % Revolver.Chambers];
+                pulls.Add(hit);
+                if (hit && _candles.Extinguish(target))
+                {
+                    lost++;
+                }
+
+                if (_candles.Get(target) == 0)
+                {
+                    break;
+                }
+            }
+
+            var shot = new ShotResult(shooter, load, chambers, start, pulls, lost, pullCount > 1);
+            Result.Shot = shot;
+            Finish();
+            return shot;
+        }
+
+        // ------------------------------------------------------------------ 아이템 (CLAUDE.md 4-8)
+
+        public bool ItemsEnabled => _items != null;
+
+        /// <summary>이번 판에 이 자리가 item을 썼는지 (같은 종류는 한 판에 1번).</summary>
+        public bool HasUsed(Seat seat, ItemType item)
+        {
+            return _used[(int)seat, (int)item];
+        }
+
+        /// <summary>이번 판에 이 자리가 아이템을 하나라도 썼는지.</summary>
+        public bool HasUsedAny(Seat seat)
+        {
+            foreach (ItemType item in ItemTypeExtensions.All)
+            {
+                if (HasUsed(seat, item))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>viewer가 담배로 엿본 상대 카드 (없으면 null). AI는 이 카드만 확정 정보로 쓸 수 있다.</summary>
+        public Card GetPeekedCard(Seat viewer)
+        {
+            return _peeked[(int)viewer];
+        }
+
+        /// <summary>
+        /// 지금 이 아이템을 쓸 수 있는지: 가지고 있고, 이번 판에 같은 종류를 쓰지 않았을 때.
+        /// 담배·라이터는 자기 베팅 차례에 (라이터는 꺼진 촛불이 있을 때만), 각성제는 쇼다운에서 이겨 쏘기 직전에.
+        /// 종류가 다르면 한 차례에 여러 개를 쓸 수 있다.
+        /// </summary>
+        public bool CanUseItem(Seat seat, ItemType item)
+        {
+            if (_items == null || HasUsed(seat, item) || !_items.Contains(seat, item))
+            {
+                return false;
+            }
+
+            switch (item)
+            {
+                case ItemType.Stimulant:
+                    return Phase == HandPhase.Firing && Shooter == seat;
+                case ItemType.Lighter:
+                    return IsBetting && CurrentRound.CurrentActor == seat && _candles.CanRelight(seat);
+                default:
+                    return IsBetting && CurrentRound.CurrentActor == seat;
+            }
+        }
+
+        /// <summary>지금 쓸 수 있는 아이템 목록 (중복 없음, 라이터·담배·각성제 순).</summary>
+        public IReadOnlyList<ItemType> GetUsableItems(Seat seat)
+        {
+            var usable = new List<ItemType>(3);
+            foreach (ItemType item in ItemTypeExtensions.All)
+            {
+                if (CanUseItem(seat, item))
+                {
+                    usable.Add(item);
+                }
+            }
+
+            return usable;
+        }
+
+        public ItemUse UseItem(Seat seat, ItemType item, IRandom random)
+        {
+            if (!CanUseItem(seat, item))
+            {
+                throw new InvalidOperationException(seat + "은(는) 지금 " + item + "을(를) 쓸 수 없다.");
+            }
+
+            _items.Remove(seat, item);
+            _used[(int)seat, (int)item] = true;
+            Card peeked = null;
+            int peekedIndex = -1;
+            switch (item)
+            {
+                case ItemType.Lighter:
+                    _candles.Relight(seat);
+                    break;
+                case ItemType.Cigarette:
+                    if (random == null)
+                    {
+                        throw new ArgumentNullException(nameof(random));
+                    }
+
+                    List<Card> opponentCards = _holeCards[(int)seat.Other()];
+                    peekedIndex = random.Next(opponentCards.Count);
+                    peeked = opponentCards[peekedIndex];
+                    _peeked[(int)seat] = peeked;
+                    break;
+            }
+
+            // 각성제는 PullCount로 반영된다 (Fire에서 방아쇠 +1)
+            return new ItemUse(seat, item, peeked, peekedIndex);
+        }
+
+        // ------------------------------------------------------------------ 내부
+
         private void DealTo(Seat seat)
         {
             Card card = _deck.Draw();
@@ -346,7 +458,7 @@ namespace LastGamble.Core
 
         private void StartSecondRound()
         {
-            SecondRound = new BettingRound(First, _candles);
+            SecondRound = new BettingRound(First, _bullets, _rules.MaxRaisesPerRound);
             Phase = HandPhase.SecondBetting;
         }
 
@@ -355,7 +467,10 @@ namespace LastGamble.Core
             if (round.FoldedBy.HasValue)
             {
                 Seat folder = round.FoldedBy.Value;
-                Settle(HandEndReason.Fold, folder.Other(), folder, null, null);
+                int pot = _bullets.Pot;
+                _bullets.AwardPot(folder.Other());
+                Result = new HandResult(HandEndReason.Fold, folder.Other(), folder, pot, null, null);
+                Finish();
                 return;
             }
 
@@ -394,33 +509,39 @@ namespace LastGamble.Core
                 winner = Seat.Opponent;
             }
 
-            Settle(HandEndReason.Showdown, winner, null, playerHand, opponentHand);
-        }
-
-        /// <summary>
-        /// 판돈 정산. 박카스: 승자가 판돈을 가져간 뒤, 패자가 판돈에 건 촛불 수만큼 추가로 승자에게 넘긴다
-        /// (모자라면 남은 촛불 전부). 무승부면 추가 정산 없음 (CLAUDE.md 4-8).
-        /// </summary>
-        private void Settle(HandEndReason reason, Seat? winner, Seat? folder, HandValue? playerHand, HandValue? opponentHand)
-        {
-            int pot = _candles.Pot;
-            int extra = 0;
+            int pot = _bullets.Pot;
             if (winner.HasValue)
             {
-                Seat loser = winner.Value.Other();
-                int loserCommitted = _candles.GetCommitted(loser);
-                _candles.AwardPot(winner.Value);
-                if (BacchusActive)
-                {
-                    extra = _candles.Transfer(loser, winner.Value, loserCommitted);
-                }
+                _bullets.AwardPot(winner.Value);
             }
             else
             {
-                _candles.SplitPot();
+                _bullets.ReturnPot();
             }
 
-            Result = new HandResult(reason, winner, folder, pot, playerHand, opponentHand, extra);
+            Result = new HandResult(HandEndReason.Showdown, winner, null, pot, playerHand, opponentHand);
+
+            // 쇼다운 승자는 반드시 쏜다 (총알이 한 발도 없거나 패자가 이미 쓰러져 있으면 생략)
+            if (winner.HasValue && _bullets.Get(winner.Value) > 0 && _candles.Get(winner.Value.Other()) > 0)
+            {
+                Phase = HandPhase.Firing;
+            }
+            else
+            {
+                Finish();
+            }
+        }
+
+        /// <summary>판 종료: 각자 총알 +3 (포기한 쪽은 +2).</summary>
+        private void Finish()
+        {
+            foreach (Seat seat in new[] { Seat.Player, Seat.Opponent })
+            {
+                int amount = Result.FoldedBy == seat ? _rules.BulletsAfterFold : _rules.BulletsPerHand;
+                _bullets.Grant(seat, amount);
+                Result.SetGranted(seat, amount);
+            }
+
             Phase = HandPhase.Complete;
         }
     }

@@ -6,13 +6,13 @@ namespace LastGamble.Core
     /// <summary>베팅 버튼 입력 (CLAUDE.md 4-5).</summary>
     public enum BetAction
     {
-        /// <summary>레이즈를 받은 상태면 콜, 아니면 체크.</summary>
+        /// <summary>상대가 더 걸었으면 콜(맞춰 건다), 아니면 체크.</summary>
         CheckCall,
 
-        /// <summary>촛불 +1개. 한 라운드에 전체 1회까지.</summary>
+        /// <summary>상대가 건 만큼 맞춘 뒤 총알 1발을 더 건다. 한 라운드에 전체 최대 3회 (리레이즈 포함).</summary>
         Raise,
 
-        /// <summary>포기. 즉시 판이 끝나고 상대가 판돈을 가져간다.</summary>
+        /// <summary>포기. 즉시 판이 끝나고 걸린 총알은 상대가 가져간다. 발사는 없다.</summary>
         Fold,
     }
 
@@ -39,7 +39,7 @@ namespace LastGamble.Core
 
         public BetMove Move { get; }
 
-        /// <summary>이 행동으로 판돈에 낸 촛불 수.</summary>
+        /// <summary>이 행동으로 판에 건 총알 수.</summary>
         public int Paid { get; }
 
         public override string ToString()
@@ -49,29 +49,30 @@ namespace LastGamble.Core
     }
 
     /// <summary>
-    /// 베팅 라운드 하나 (CLAUDE.md 4-5). 라운드는 다음 중 하나로 끝난다.
-    /// <list type="bullet">
-    /// <item>선 체크 → 후 체크</item>
-    /// <item>선 체크 → 후 레이즈 → 선 콜 또는 포기</item>
-    /// <item>선 레이즈 → 후 콜 또는 포기</item>
-    /// <item>누군가 포기 (레이즈가 없어도 허용)</item>
-    /// </list>
-    /// 라운드 시작 시 촛불이 0개인 사람이 있으면(올인 상태) 그 라운드는 체크만 할 수 있다.
+    /// 베팅 라운드 하나 (CLAUDE.md 4-5, 총알로 베팅). 리레이즈 가능, 한 라운드에 레이즈는 전체 최대 3회.
+    /// 라운드는 다음 중 하나로 끝난다: 선 체크 → 후 체크 / 마지막 레이즈를 상대가 콜 / 누군가 포기 (레이즈가 없어도 허용).
+    /// 보유 총알이 없거나, 상대가 받을(콜할) 총알이 없으면 레이즈할 수 없다. 그래서 콜에 필요한 총알은 항상 있다.
     /// </summary>
     public sealed class BettingRound
     {
-        public const int RaiseAmount = 1;
+        /// <summary>레이즈 한 번에 더 거는 총알.</summary>
+        public const int RaiseAmount = RuleConfig.RaiseAmount;
 
-        private readonly CandleLedger _candles;
-        private readonly List<BetRecord> _history = new List<BetRecord>(3);
-        private Seat? _raiser;
+        private readonly BulletLedger _bullets;
+        private readonly int[] _roundBet = new int[2];
+        private readonly List<BetRecord> _history = new List<BetRecord>(6);
 
-        public BettingRound(Seat first, CandleLedger candles)
+        public BettingRound(Seat first, BulletLedger bullets, int maxRaises = RuleConfig.DefaultMaxRaisesPerRound)
         {
-            _candles = candles ?? throw new ArgumentNullException(nameof(candles));
+            _bullets = bullets ?? throw new ArgumentNullException(nameof(bullets));
+            if (maxRaises < 0)
+            {
+                throw new ArgumentOutOfRangeException(nameof(maxRaises));
+            }
+
             First = first;
             CurrentActor = first;
-            IsAllIn = candles.Get(Seat.Player) == 0 || candles.Get(Seat.Opponent) == 0;
+            MaxRaises = maxRaises;
         }
 
         /// <summary>선 (먼저 베팅하는 자리).</summary>
@@ -85,33 +86,49 @@ namespace LastGamble.Core
 
         public bool IsComplete { get; private set; }
 
-        /// <summary>라운드 시작 시 누군가 촛불이 0개였는지. 이 경우 체크만 할 수 있다.</summary>
-        public bool IsAllIn { get; }
+        /// <summary>이 라운드의 레이즈 한도.</summary>
+        public int MaxRaises { get; }
 
-        /// <summary>이번 라운드에 레이즈가 이미 나왔는지.</summary>
-        public bool RaiseUsed => _raiser.HasValue;
+        /// <summary>이 라운드에 나온 레이즈 수 (리레이즈 포함).</summary>
+        public int RaiseCount { get; private set; }
 
-        /// <summary>레이즈한 자리 (없으면 null).</summary>
-        public Seat? Raiser => _raiser;
+        public int RaisesLeft => Math.Max(0, MaxRaises - RaiseCount);
+
+        /// <summary>이번 라운드에 레이즈가 나왔는지.</summary>
+        public bool RaiseUsed => RaiseCount > 0;
+
+        /// <summary>마지막으로 레이즈한 자리 (없으면 null).</summary>
+        public Seat? LastRaiser { get; private set; }
 
         /// <summary>포기한 자리 (없으면 null).</summary>
         public Seat? FoldedBy { get; private set; }
 
         public IReadOnlyList<BetRecord> History => _history;
 
-        /// <summary>현재 행동할 사람이 상대의 레이즈를 받은 상태인지 (이때 CheckCall은 콜).</summary>
-        public bool IsFacingRaise => !IsComplete && _raiser.HasValue && _raiser.Value != CurrentActor;
+        /// <summary>이 라운드에 이 자리가 건 총알.</summary>
+        public int GetRoundBet(Seat seat)
+        {
+            return _roundBet[(int)seat];
+        }
 
-        public bool CanCheckCall => !IsComplete && (!IsFacingRaise || _candles.Get(CurrentActor) >= RaiseAmount);
+        /// <summary>지금 행동할 자리가 콜하려면 더 걸어야 하는 총알 (상대가 더 걸지 않았으면 0).</summary>
+        public int ToCall => IsComplete ? 0 : Math.Max(0, _roundBet[(int)CurrentActor.Other()] - _roundBet[(int)CurrentActor]);
+
+        /// <summary>지금 행동할 사람이 상대의 레이즈를 받은 상태인지 (이때 CheckCall은 콜).</summary>
+        public bool IsFacingRaise => ToCall > 0;
+
+        /// <summary>지금 레이즈하면 거는 총알 (콜할 만큼 + 1발).</summary>
+        public int RaiseCost => ToCall + RaiseAmount;
+
+        public bool CanCheckCall => !IsComplete && _bullets.Get(CurrentActor) >= ToCall;
 
         public bool CanRaise =>
             !IsComplete
-            && !IsAllIn
-            && !_raiser.HasValue
-            && _candles.Get(CurrentActor) >= RaiseAmount
-            && _candles.Get(CurrentActor.Other()) >= RaiseAmount;
+            && RaiseCount < MaxRaises
+            && _bullets.Get(CurrentActor) >= RaiseCost
+            && _bullets.Get(CurrentActor.Other()) >= RaiseAmount;
 
-        public bool CanFold => !IsComplete && !IsAllIn;
+        public bool CanFold => !IsComplete;
 
         public bool IsLegal(BetAction action)
         {
@@ -178,17 +195,22 @@ namespace LastGamble.Core
                     break;
 
                 case BetAction.Raise:
-                    _candles.Bet(actor, RaiseAmount);
-                    record = new BetRecord(actor, BetMove.Raise, RaiseAmount);
-                    _raiser = actor;
+                {
+                    int cost = RaiseCost;
+                    Pay(actor, cost);
+                    record = new BetRecord(actor, BetMove.Raise, cost);
+                    RaiseCount++;
+                    LastRaiser = actor;
                     CurrentActor = actor.Other();
                     break;
+                }
 
                 default:
                     if (IsFacingRaise)
                     {
-                        _candles.Bet(actor, RaiseAmount);
-                        record = new BetRecord(actor, BetMove.Call, RaiseAmount);
+                        int cost = ToCall;
+                        Pay(actor, cost);
+                        record = new BetRecord(actor, BetMove.Call, cost);
                         IsComplete = true;
                     }
                     else
@@ -209,6 +231,15 @@ namespace LastGamble.Core
 
             _history.Add(record);
             return record;
+        }
+
+        private void Pay(Seat seat, int amount)
+        {
+            if (amount > 0)
+            {
+                _bullets.Bet(seat, amount);
+                _roundBet[(int)seat] += amount;
+            }
         }
     }
 }

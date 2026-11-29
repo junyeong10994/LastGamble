@@ -6,36 +6,39 @@ using NUnit.Framework;
 
 namespace LastGamble.Tests
 {
-    /// <summary>아이템 규칙 (CLAUDE.md 4-8)과 AI 아이템 사용 (5-3).</summary>
+    /// <summary>아이템 (CLAUDE.md 4-8, 총알 룰렛): 담배 30% / 각성제 50% / 라이터 20%, 칸 2개, 종류별로 한 판에 1번.</summary>
     public class ItemTests
     {
         private const Seat P = Seat.Player;
         private const Seat O = Seat.Opponent;
 
-        /// <summary>선=주인공, 덱은 주인공 W3 W4 / 상대 B1 B8 / 공용 W5 (주인공이 촛불 행렬로 이긴다).</summary>
-        private static HandState PlayerWinsHand(CandleLedger candles, ItemInventory items)
+        /// <summary>주인공 W3·W4 + 공용 W5 = 촛불 행렬, 상대 B1·B8 → 주인공 승리 (선 = 주인공).</summary>
+        private static HandState NewHand(ItemInventory items, int candles = 4, int bullets = 6)
         {
-            var deck = Deck.FromTopDown(new[] { Card.White(3), Card.Black(1), Card.White(4), Card.Black(8), Card.White(5) });
-            var hand = new HandState(P, candles, deck, false, items);
-            hand.Advance();
-            hand.Advance();
-            return hand;
+            var ledger = new CandleLedger(candles, candles);
+            return new HandState(P, ledger, new BulletLedger(bullets, bullets),
+                Deck.FromTopDown(new[] { Card.White(3), Card.Black(1), Card.White(4), Card.Black(8), Card.White(5) }), false, items, RuleConfig.Default);
         }
 
-        private static ItemInventory With(Seat seat, params ItemType[] held)
+        private static ItemInventory Give(Seat seat, params ItemType[] items)
         {
-            var items = new ItemInventory();
-            foreach (ItemType item in held)
+            var inventory = new ItemInventory(0);
+            foreach (ItemType item in items)
             {
-                items.TryAdd(seat, item);
+                inventory.TryAdd(seat, item);
             }
 
-            return items;
+            return inventory;
         }
 
-        private static void PlayToEnd(HandState hand)
+        private static void ToShowdown(HandState hand)
         {
-            while (!hand.IsComplete)
+            if (hand.Phase == HandPhase.Deal)
+            {
+                hand.Advance();
+            }
+
+            while (!hand.IsComplete && !hand.IsAwaitingShot)
             {
                 if (hand.IsBetting)
                 {
@@ -48,479 +51,360 @@ namespace LastGamble.Tests
             }
         }
 
-        // ---------------------------------------------------------------- 지급
+        // ------------------------------------------------------------------ 설정·보유
 
         [Test]
         public void Config_DefaultChances_MatchDesign()
         {
             ItemConfig config = ItemConfig.Default;
 
-            Assert.That(config.CigaretteChance, Is.EqualTo(0.4).Within(1e-9));
-            Assert.That(config.BacchusChance, Is.EqualTo(0.3).Within(1e-9));
-            Assert.That(config.LighterChance, Is.EqualTo(0.3).Within(1e-9));
-            Assert.That(config.MaxHeld, Is.EqualTo(3), "플레이테스트 후 아이템 칸 3개");
+            Assert.That(config.CigaretteChance, Is.EqualTo(0.3).Within(1e-9));
+            Assert.That(config.StimulantChance, Is.EqualTo(0.5).Within(1e-9));
+            Assert.That(config.LighterChance, Is.EqualTo(0.2).Within(1e-9));
+            Assert.That(config.MaxHeld, Is.EqualTo(2));
         }
 
         [Test]
         public void Config_Roll_FollowsChances()
         {
-            var counts = new Dictionary<ItemType, int> { [ItemType.Cigarette] = 0, [ItemType.Bacchus] = 0, [ItemType.Lighter] = 0 };
-            var random = new GameRandom(1);
-            const int trials = 20000;
-            for (int i = 0; i < trials; i++)
+            var random = new GameRandom(9);
+            var counts = new int[3];
+            const int rolls = 20000;
+            for (int i = 0; i < rolls; i++)
             {
-                counts[ItemConfig.Default.Roll(random)]++;
+                counts[(int)ItemConfig.Default.Roll(random)]++;
             }
 
-            Assert.That(counts[ItemType.Cigarette] / (double)trials, Is.EqualTo(0.4).Within(0.015));
-            Assert.That(counts[ItemType.Bacchus] / (double)trials, Is.EqualTo(0.3).Within(0.015));
-            Assert.That(counts[ItemType.Lighter] / (double)trials, Is.EqualTo(0.3).Within(0.015));
+            Assert.That(counts[(int)ItemType.Cigarette] / (double)rolls, Is.EqualTo(0.3).Within(0.015));
+            Assert.That(counts[(int)ItemType.Stimulant] / (double)rolls, Is.EqualTo(0.5).Within(0.015));
+            Assert.That(counts[(int)ItemType.Lighter] / (double)rolls, Is.EqualTo(0.2).Within(0.015));
         }
 
         [Test]
-        public void Inventory_Default_HoldsThree_FourthIsNotKept()
+        public void Inventory_Default_HoldsTwo_ThirdIsNotKept()
         {
-            var items = new ItemInventory();
+            var inventory = new ItemInventory();
 
-            Assert.That(items.TryAdd(P, ItemType.Cigarette), Is.True);
-            Assert.That(items.TryAdd(P, ItemType.Cigarette), Is.True);
-            Assert.That(items.IsFull(P), Is.False);
-            Assert.That(items.TryAdd(P, ItemType.Bacchus), Is.True);
-            Assert.That(items.IsFull(P), Is.True);
-            Assert.That(items.TryAdd(P, ItemType.Lighter), Is.False, "칸이 꽉 차면 바로 넣지 않는다 (바꾸기·받지 않기를 고른다)");
-            Assert.That(items.Get(P), Is.EqualTo(new[] { ItemType.Cigarette, ItemType.Cigarette, ItemType.Bacchus }));
-            Assert.That(items.Count(P, ItemType.Cigarette), Is.EqualTo(2));
+            Assert.That(inventory.TryAdd(P, ItemType.Cigarette), Is.True);
+            Assert.That(inventory.TryAdd(P, ItemType.Stimulant), Is.True);
+            Assert.That(inventory.IsFull(P), Is.True);
+            Assert.That(inventory.TryAdd(P, ItemType.Lighter), Is.False);
+            Assert.That(inventory.Get(P), Is.EqualTo(new[] { ItemType.Cigarette, ItemType.Stimulant }));
         }
 
         [Test]
         public void Inventory_SwapOptions_DistinctAndExcludeIncoming()
         {
-            var items = With(P, ItemType.Cigarette, ItemType.Bacchus, ItemType.Cigarette);
+            var inventory = new ItemInventory();
+            inventory.TryAdd(P, ItemType.Stimulant);
+            inventory.TryAdd(P, ItemType.Cigarette);
 
-            Assert.That(items.GetSwapOptions(P, ItemType.Lighter), Is.EqualTo(new[] { ItemType.Cigarette, ItemType.Bacchus }));
-            Assert.That(items.GetSwapOptions(P, ItemType.Cigarette), Is.EqualTo(new[] { ItemType.Bacchus }), "같은 종류와 바꾸는 것은 의미가 없다");
-            Assert.That(With(P, ItemType.Lighter, ItemType.Lighter, ItemType.Lighter).GetSwapOptions(P, ItemType.Lighter), Is.Empty);
+            Assert.That(inventory.GetSwapOptions(P, ItemType.Stimulant), Is.EqualTo(new[] { ItemType.Cigarette }));
+            Assert.That(inventory.GetSwapOptions(P, ItemType.Lighter), Is.EqualTo(new[] { ItemType.Cigarette, ItemType.Stimulant }));
         }
 
         [Test]
         public void Inventory_Replace_SwapsOneHeldItem()
         {
-            var items = With(P, ItemType.Cigarette, ItemType.Bacchus, ItemType.Cigarette);
+            var inventory = new ItemInventory();
+            inventory.TryAdd(P, ItemType.Stimulant);
+            inventory.TryAdd(P, ItemType.Stimulant);
 
-            Assert.That(items.Replace(P, ItemType.Cigarette, ItemType.Lighter), Is.True);
-            Assert.That(items.Get(P), Is.EqualTo(new[] { ItemType.Lighter, ItemType.Bacchus, ItemType.Cigarette }));
-            Assert.That(items.Replace(P, ItemType.Lighter, ItemType.Lighter), Is.True);
-            Assert.That(items.Replace(O, ItemType.Bacchus, ItemType.Lighter), Is.False, "가지고 있지 않으면 바꿀 수 없다");
-            Assert.That(items.Get(P).Count, Is.EqualTo(3));
+            Assert.That(inventory.Replace(P, ItemType.Stimulant, ItemType.Lighter), Is.True);
+            Assert.That(inventory.Count(P, ItemType.Stimulant), Is.EqualTo(1));
+            Assert.That(inventory.Count(P, ItemType.Lighter), Is.EqualTo(1));
+            Assert.That(inventory.Replace(P, ItemType.Cigarette, ItemType.Lighter), Is.False);
         }
 
         [Test]
-        public void Inventory_WithLimit_DiscardsOverflow()
+        public void EveryMatch_FromPlayer2_EachHandBothGetOneItem_UpToTwoSlots()
         {
-            // 한도는 ItemConfig.asset에서 다시 켤 수 있다 (0 = 제한 없음)
-            var items = new ItemInventory(2);
+            var match = new MatchState(MatchConfig.For(OpponentId.Player2), new GameRandom(4));
+            match.DecideTurnOrder();
 
-            Assert.That(items.TryAdd(P, ItemType.Cigarette), Is.True);
-            Assert.That(items.TryAdd(P, ItemType.Cigarette), Is.True);
-            Assert.That(items.TryAdd(P, ItemType.Bacchus), Is.False);
-            Assert.That(items.Get(P), Is.EqualTo(new[] { ItemType.Cigarette, ItemType.Cigarette }));
-            Assert.Throws<ArgumentOutOfRangeException>(() => new ItemInventory(-1));
+            for (int hand = 1; hand <= 4; hand++)
+            {
+                HandState state = match.StartNextHand();
+                Assert.That(match.LastGrants.Count, Is.EqualTo(2));
+                Assert.That(match.Items.Get(P).Count, Is.EqualTo(Math.Min(hand, 2)));
+                Assert.That(match.Items.Get(O).Count, Is.EqualTo(Math.Min(hand, 2)));
+                foreach (ItemGrant grant in match.LastGrants)
+                {
+                    Assert.That(grant.Kept, Is.EqualTo(hand <= 2));
+                }
+
+                state.Advance();
+                state.Bet(state.First, BetAction.Fold);
+            }
         }
 
         [Test]
         public void Inventory_IsNewEveryMatch()
         {
-            // 다음 상대로 넘어가거나 다시 도전하면 MatchState를 새로 만들므로 아이템이 사라진다
-            var first = new MatchState(MatchConfig.For(OpponentId.Player3), new GameRandom(3));
+            var first = new MatchState(MatchConfig.For(OpponentId.Player3), new GameRandom(1));
             first.DecideTurnOrder();
             first.StartNextHand();
-            var next = new MatchState(MatchConfig.For(OpponentId.Player4), new GameRandom(3));
+            var retry = new MatchState(MatchConfig.For(OpponentId.Player3), new GameRandom(1));
 
             Assert.That(first.Items.Get(P).Count, Is.EqualTo(1));
-            Assert.That(next.Items.Get(P), Is.Empty);
+            Assert.That(retry.Items.Get(P).Count, Is.EqualTo(0));
         }
+
+        // ------------------------------------------------------------------ 쓰는 때
 
         [Test]
-        public void Player2Match_HasNoItems()
+        public void BettingItems_OnlyOnOwnTurn_DuringBetting()
         {
-            var match = new MatchState(MatchConfig.For(OpponentId.Player2), new GameRandom(1));
-            match.DecideTurnOrder();
-            HandState hand = match.StartNextHand();
+            ItemInventory items = Give(P, ItemType.Cigarette);
+            items.TryAdd(O, ItemType.Cigarette);
+            HandState hand = NewHand(items);
 
-            Assert.That(match.Items, Is.Null);
-            Assert.That(match.LastGrants, Is.Empty);
-            Assert.That(hand.ItemsEnabled, Is.False);
-        }
-
-        [TestCase(OpponentId.Player3)]
-        [TestCase(OpponentId.Player4)]
-        [TestCase(OpponentId.Reaper)]
-        public void FromPlayer3_EachHandBothGetOneItem_UpToThreeSlots(OpponentId opponent)
-        {
-            var match = new MatchState(MatchConfig.For(opponent), new GameRandom(2));
-            match.DecideTurnOrder();
-            for (int handNumber = 1; handNumber <= 4; handNumber++)
-            {
-                HandState hand = match.StartNextHand();
-                Assert.That(match.LastGrants.Count, Is.EqualTo(2));
-                Assert.That(match.LastGrants[0].Kept, Is.EqualTo(handNumber <= 3));
-                Assert.That(match.LastGrants[1].Kept, Is.EqualTo(handNumber <= 3));
-                Assert.That(match.Items.Get(P).Count, Is.EqualTo(Math.Min(handNumber, 3)));
-                Assert.That(match.Items.Get(O).Count, Is.EqualTo(Math.Min(handNumber, 3)));
-                hand.Advance();
-                hand.Advance();
-                hand.Bet(hand.First, BetAction.Fold);
-            }
-        }
-
-        // ---------------------------------------------------------------- 사용 조건
-
-        [Test]
-        public void Item_OnlyOnOwnTurn_DuringBetting_OncePerHand()
-        {
-            var candles = new CandleLedger(5, 5);
-            var deck = Deck.FromTopDown(new[] { Card.White(3), Card.Black(1), Card.White(4), Card.Black(8), Card.White(5) });
-            var hand = new HandState(P, candles, deck, false, With(P, ItemType.Cigarette, ItemType.Bacchus));
-
-            Assert.That(hand.CanUseItem(P, ItemType.Cigarette), Is.False, "참가비 전(베팅 전)에는 쓸 수 없다");
-            hand.Advance();
+            Assert.That(hand.CanUseItem(P, ItemType.Cigarette), Is.False, "배분 전");
             hand.Advance();
             Assert.That(hand.CanUseItem(P, ItemType.Cigarette), Is.True);
-            Assert.That(hand.CanUseItem(O, ItemType.Cigarette), Is.False, "가지고 있지 않다");
+            Assert.That(hand.CanUseItem(O, ItemType.Cigarette), Is.False, "상대 차례가 아니다");
+        }
+
+        [Test]
+        public void SameKind_OncePerHand_EvenWhenHoldingTwo()
+        {
+            HandState hand = NewHand(Give(P, ItemType.Cigarette, ItemType.Cigarette));
+            hand.Advance();
 
             hand.UseItem(P, ItemType.Cigarette, new GameRandom(1));
 
-            Assert.That(hand.CanUseItem(P, ItemType.Bacchus), Is.False, "한 판에 1개만");
-            Assert.That(hand.GetUsedItem(P), Is.EqualTo(ItemType.Cigarette));
-            Assert.Throws<InvalidOperationException>(() => hand.UseItem(P, ItemType.Bacchus, new GameRandom(1)));
-
+            Assert.That(hand.HasUsed(P, ItemType.Cigarette), Is.True);
+            Assert.That(hand.CanUseItem(P, ItemType.Cigarette), Is.False, "같은 종류는 한 판에 1번");
             hand.Bet(P, BetAction.CheckCall);
-            Assert.That(hand.CanUseItem(P, ItemType.Bacchus), Is.False, "상대 차례에는 쓸 수 없다");
+            hand.Bet(O, BetAction.CheckCall);
+            hand.Advance();
+            Assert.That(hand.CanUseItem(P, ItemType.Cigarette), Is.False, "두 번째 베팅에서도 안 된다");
+        }
+
+        [Test]
+        public void DifferentKinds_CanBeUsedInSameTurn()
+        {
+            HandState hand = NewHand(Give(P, ItemType.Cigarette, ItemType.Lighter));
+            hand.Candles.Extinguish(P);
+            hand.Advance();
+
+            hand.UseItem(P, ItemType.Cigarette, new GameRandom(1));
+            Assert.That(hand.CanUseItem(P, ItemType.Lighter), Is.True, "다른 종류는 같은 차례에 함께 쓸 수 있다");
+            hand.UseItem(P, ItemType.Lighter, null);
+
+            Assert.That(hand.Candles.Get(P), Is.EqualTo(4));
         }
 
         [Test]
         public void ItemsDisabled_CannotUse()
         {
-            var hand = PlayerWinsHand(new CandleLedger(5, 5), null);
+            HandState hand = NewHand(null);
+            hand.Advance();
 
-            Assert.That(hand.CanUseItem(P, ItemType.Bacchus), Is.False);
-            Assert.That(hand.GetUsableItems(P), Is.Empty);
+            Assert.That(hand.ItemsEnabled, Is.False);
+            Assert.That(hand.CanUseItem(P, ItemType.Cigarette), Is.False);
         }
 
-        // ---------------------------------------------------------------- 라이터
+        // ------------------------------------------------------------------ 라이터
 
         [Test]
-        public void Lighter_FullCandles_CannotUse()
+        public void Lighter_AllCandlesLit_CannotUse()
         {
-            // 목숨 5개 그대로면 쓸 수 없다. 참가비로 1개를 걸어 앞에 4개만 보여도 판돈에 건 것까지 내 목숨이다
-            var candles = new CandleLedger(5, 5);
-            HandState hand = PlayerWinsHand(candles, With(P, ItemType.Lighter));
+            HandState hand = NewHand(Give(P, ItemType.Lighter));
+            hand.Advance();
 
-            Assert.That(candles.Get(P), Is.EqualTo(4));
-            Assert.That(candles.GetOwned(P), Is.EqualTo(5));
-            Assert.That(hand.CanUseItem(P, ItemType.Lighter), Is.False);
-            Assert.That(hand.GetUsableItems(P), Is.Empty);
+            Assert.That(hand.CanUseItem(P, ItemType.Lighter), Is.False, "꺼진 촛불이 없다");
         }
 
         [Test]
-        public void Lighter_AfterLosingCandles_AddsOne()
+        public void Lighter_RelightsOneExtinguishedCandle_NotBeyondStart()
         {
-            var candles = new CandleLedger(5, 5);
-            candles.Bet(P, 2);
-            candles.AwardPot(O); // 주인공이 2개를 잃었다 → 3개
-            HandState hand = PlayerWinsHand(candles, With(P, ItemType.Lighter, ItemType.Lighter));
+            HandState hand = NewHand(Give(P, ItemType.Lighter, ItemType.Lighter));
+            hand.Candles.Extinguish(P);
+            hand.Candles.Extinguish(P);
+            hand.Advance();
 
             hand.UseItem(P, ItemType.Lighter, null);
 
-            Assert.That(candles.Get(P), Is.EqualTo(3)); // 3 - 참가비 1 + 라이터 1
-            Assert.That(candles.GetOwned(P), Is.EqualTo(4));
-            Assert.That(hand.CanUseItem(P, ItemType.Lighter), Is.False, "한 판에 아이템은 1개만");
+            Assert.That(hand.Candles.Get(P), Is.EqualTo(3));
+            Assert.That(hand.Candles.GetExtinguished(P), Is.EqualTo(1));
+            Assert.That(hand.CanUseItem(P, ItemType.Lighter), Is.False, "한 판에 1번");
         }
 
         [Test]
-        public void Lighter_CannotExceedStartingCount()
+        public void CandleLedger_Relight_CannotExceedStart()
         {
-            var candles = new CandleLedger(5, 7);
-            candles.Bet(P, 1);
-            candles.AwardPot(O); // 주인공 4개, 상대 8개 (판에서 이겨 처음보다 많아질 수는 있다)
+            var candles = new CandleLedger(4, 5);
 
-            Assert.That(candles.CanAddCandle(P), Is.True);
-            candles.AddCandle(P); // 5개
-            Assert.That(candles.CanAddCandle(P), Is.False);
-            Assert.Throws<InvalidOperationException>(() => candles.AddCandle(P));
-            Assert.That(candles.CanAddCandle(O), Is.False, "상대는 자기 처음 개수(사신 7개)가 기준");
+            Assert.That(candles.CanRelight(P), Is.False);
+            Assert.Throws<InvalidOperationException>(() => candles.Relight(P));
+            candles.Extinguish(O);
+            candles.Relight(O);
+            Assert.That(candles.Get(O), Is.EqualTo(5));
+            Assert.That(candles.CanRelight(O), Is.False);
         }
 
-        // ---------------------------------------------------------------- 칸이 꽉 찼을 때 AI의 바꾸기
-
-        [Test]
-        public void AI_Swap_NewKind_ReplacesDuplicate()
-        {
-            var held = new[] { ItemType.Cigarette, ItemType.Cigarette, ItemType.Bacchus };
-            ItemType? discard = AIBrain.ChooseSwap(held, new[] { ItemType.Cigarette, ItemType.Bacchus }, ItemType.Lighter, 5, 5);
-
-            Assert.That(discard, Is.EqualTo(ItemType.Cigarette), "여러 종류를 고루 갖도록 겹친 것을 버린다");
-        }
-
-        [Test]
-        public void AI_Swap_IncomingLighter_ReplacesMostDuplicated()
-        {
-            var held = new[] { ItemType.Cigarette, ItemType.Bacchus, ItemType.Bacchus };
-
-            Assert.That(AIBrain.ChooseSwap(held, new[] { ItemType.Cigarette, ItemType.Bacchus }, ItemType.Lighter, 3, 5), Is.EqualTo(ItemType.Bacchus), "겹친 박카스부터");
-        }
-
-        [Test]
-        public void AI_Swap_TwoSlots_HurtTakesLighter()
-        {
-            // 칸을 2개로 줄인 설정에서는 겹침 없이 꽉 찰 수 있다: 다쳤으면 담배를 버리고 라이터를 받는다
-            var held = new[] { ItemType.Cigarette, ItemType.Bacchus };
-
-            Assert.That(AIBrain.ChooseSwap(held, held, ItemType.Lighter, 3, 5), Is.EqualTo(ItemType.Cigarette));
-            Assert.That(AIBrain.ChooseSwap(held, held, ItemType.Lighter, 5, 5), Is.Null, "다치지 않았으면 받지 않는다");
-        }
-
-        [Test]
-        public void AI_Swap_OtherwiseSkips()
-        {
-            var diverse = new[] { ItemType.Lighter, ItemType.Cigarette, ItemType.Bacchus };
-
-            Assert.That(AIBrain.ChooseSwap(diverse, new[] { ItemType.Lighter, ItemType.Bacchus }, ItemType.Cigarette, 5, 5), Is.Null, "이미 종류별로 하나씩 있다");
-            Assert.That(AIBrain.ChooseSwap(diverse, System.Array.Empty<ItemType>(), ItemType.Cigarette, 5, 5), Is.Null);
-        }
-
-        [Test]
-        public void Simulator_MatchesEnd_WithLighterCapAndThreeSlots()
-        {
-            // 플레이테스트 반영 1차(라이터 상한·칸 제한 없음)에서는 AI끼리 승부가 끝나지 않았다 (사신 촛불 220개)
-            foreach (OpponentId opponent in new[] { OpponentId.Player3, OpponentId.Player4, OpponentId.Reaper })
-            {
-                SimulationSummary summary = MatchSimulator.RunMany("cap", MatchConfig.For(opponent), new AIPersonality(0.35, 0.6, 0.1), AIPersonality.Default(opponent), 20, 31, 60);
-
-                Assert.That(summary.Matches, Is.EqualTo(20));
-                Assert.That(summary.AverageHands, Is.LessThan(40), opponent + " 평균 판 수");
-            }
-        }
-
-        // ---------------------------------------------------------------- 담배
+        // ------------------------------------------------------------------ 담배
 
         [Test]
         public void Cigarette_PeeksOneOfOpponentsHoleCards()
         {
-            var seen = new HashSet<Card>();
-            for (int seed = 0; seed < 40; seed++)
-            {
-                HandState hand = PlayerWinsHand(new CandleLedger(5, 5), With(P, ItemType.Cigarette));
-                ItemUse use = hand.UseItem(P, ItemType.Cigarette, new GameRandom(seed));
+            HandState hand = NewHand(Give(P, ItemType.Cigarette));
+            hand.Advance();
 
-                Assert.That(hand.GetHoleCards(O), Does.Contain(use.PeekedCard));
-                Assert.That(hand.GetHoleCards(O)[use.PeekedIndex], Is.EqualTo(use.PeekedCard));
-                Assert.That(hand.GetPeekedCard(P), Is.EqualTo(use.PeekedCard));
-                Assert.That(hand.GetPeekedCard(O), Is.Null);
-                seen.Add(use.PeekedCard);
+            ItemUse use = hand.UseItem(P, ItemType.Cigarette, new GameRandom(2));
+
+            Assert.That(hand.GetHoleCards(O), Has.Member(use.PeekedCard));
+            Assert.That(hand.GetHoleCards(O)[use.PeekedIndex], Is.EqualTo(use.PeekedCard));
+            Assert.That(hand.GetPeekedCard(P), Is.EqualTo(use.PeekedCard));
+            Assert.That(hand.GetPeekedCard(O), Is.Null);
+        }
+
+        // ------------------------------------------------------------------ 각성제
+
+        [Test]
+        public void Stimulant_NotDuringBetting_OnlyForShooterBeforeFiring()
+        {
+            ItemInventory items = Give(P, ItemType.Stimulant);
+            items.TryAdd(O, ItemType.Stimulant);
+            HandState hand = NewHand(items);
+            hand.Advance();
+
+            Assert.That(hand.CanUseItem(P, ItemType.Stimulant), Is.False, "베팅 중에는 쓰지 않는다");
+            ToShowdown(hand);
+            Assert.That(hand.Shooter, Is.EqualTo(P));
+            Assert.That(hand.CanUseItem(P, ItemType.Stimulant), Is.True);
+            Assert.That(hand.CanUseItem(O, ItemType.Stimulant), Is.False, "진 쪽은 쓸 수 없다");
+            Assert.That(hand.GetUsableItems(P), Is.EqualTo(new[] { ItemType.Stimulant }));
+        }
+
+        [Test]
+        public void Stimulant_TwoHeld_OnlyOneExtraPull()
+        {
+            HandState hand = NewHand(Give(P, ItemType.Stimulant, ItemType.Stimulant));
+            ToShowdown(hand);
+
+            hand.UseItem(P, ItemType.Stimulant, null);
+
+            Assert.That(hand.CanUseItem(P, ItemType.Stimulant), Is.False);
+            Assert.That(hand.PullCount, Is.EqualTo(2), "한 판에 방아쇠는 최대 2번");
+        }
+
+        [Test]
+        public void Revolver_Chances_MatchDesignTable()
+        {
+            Assert.That(Revolver.HitChance(3), Is.EqualTo(0.5).Within(1e-9));
+            Assert.That(Revolver.HitChance(6), Is.EqualTo(1.0).Within(1e-9));
+            Assert.That(Revolver.HitChance(1, 2), Is.EqualTo(1 / 3d).Within(1e-9));
+            Assert.That(Revolver.HitChance(2, 2), Is.EqualTo(0.6).Within(1e-9));
+            Assert.That(Revolver.HitChance(3, 2), Is.EqualTo(0.8).Within(1e-9));
+            Assert.That(Revolver.HitChance(4, 2), Is.EqualTo(14 / 15d).Within(1e-9));
+            Assert.That(Revolver.HitChance(5, 2), Is.EqualTo(1.0).Within(1e-9));
+            Assert.That(Revolver.AllHitChance(3, 2), Is.EqualTo(0.2).Within(1e-9));
+            Assert.That(Revolver.AllHitChance(6, 2), Is.EqualTo(1.0).Within(1e-9));
+            Assert.That(Revolver.ExpectedHits(3, 2), Is.EqualTo(1.0).Within(1e-9));
+        }
+
+        [Test]
+        public void Revolver_Load_PutsBulletsInDistinctChambers()
+        {
+            var random = new GameRandom(3);
+            for (int loaded = 0; loaded <= 6; loaded++)
+            {
+                bool[] chambers = Revolver.Load(loaded, random);
+                int count = 0;
+                foreach (bool chamber in chambers)
+                {
+                    count += chamber ? 1 : 0;
+                }
+
+                Assert.That(chambers.Length, Is.EqualTo(6));
+                Assert.That(count, Is.EqualTo(loaded));
             }
 
-            Assert.That(seen.Count, Is.EqualTo(2), "두 장 중 무작위 1장");
+            Assert.Throws<ArgumentOutOfRangeException>(() => Revolver.Load(7, random));
         }
 
-        // ---------------------------------------------------------------- 박카스
+        // ------------------------------------------------------------------ AI 아이템 판단 (CLAUDE.md 5-3)
 
         [Test]
-        public void Bacchus_Showdown_LoserLosesCommittedAgain()
-        {
-            var candles = new CandleLedger(5, 5);
-            HandState hand = PlayerWinsHand(candles, With(P, ItemType.Bacchus));
-            hand.UseItem(P, ItemType.Bacchus, null);
-            hand.Bet(P, BetAction.Raise);
-            hand.Bet(O, BetAction.CheckCall);   // 판돈 4 (각 2)
-            PlayToEnd(hand);
-
-            Assert.That(hand.Result.Winner, Is.EqualTo(P));
-            Assert.That(hand.Result.BacchusExtra, Is.EqualTo(2));
-            Assert.That(candles.Get(P), Is.EqualTo(9)); // 3 + 판돈 4 + 추가 2
-            Assert.That(candles.Get(O), Is.EqualTo(1)); // 3 - 추가 2
-            Assert.That(candles.Total, Is.EqualTo(10));
-        }
-
-        [Test]
-        public void Bacchus_LoserWithoutEnough_LosesEverything()
-        {
-            var candles = new CandleLedger(5, 2);
-            HandState hand = PlayerWinsHand(candles, With(O, ItemType.Bacchus));
-            hand.Bet(P, BetAction.Raise);
-            hand.UseItem(O, ItemType.Bacchus, null);
-            hand.Bet(O, BetAction.CheckCall);   // 상대 0개 남음, 판돈 4
-            PlayToEnd(hand);
-
-            Assert.That(hand.Result.Winner, Is.EqualTo(P));
-            Assert.That(hand.Result.BacchusExtra, Is.EqualTo(0), "남은 촛불이 없으면 추가로 잃을 것도 없다");
-            Assert.That(candles.Get(O), Is.EqualTo(0));
-        }
-
-        [Test]
-        public void Bacchus_Fold_FolderLosesCommittedAgain()
-        {
-            var candles = new CandleLedger(5, 5);
-            HandState hand = PlayerWinsHand(candles, With(P, ItemType.Bacchus));
-            hand.UseItem(P, ItemType.Bacchus, null);
-            hand.Bet(P, BetAction.Raise);
-            hand.Bet(O, BetAction.Fold);        // 상대가 건 것: 참가비 1
-
-            Assert.That(hand.Result.BacchusExtra, Is.EqualTo(1));
-            Assert.That(candles.Get(P), Is.EqualTo(7)); // 3 + 판돈 3 + 추가 1
-            Assert.That(candles.Get(O), Is.EqualTo(3)); // 4 - 추가 1
-        }
-
-        [Test]
-        public void Bacchus_Split_NoExtra()
-        {
-            var candles = new CandleLedger(5, 5);
-            var deck = Deck.FromTopDown(new[] { Card.White(2), Card.Black(2), Card.Black(3), Card.White(3), Card.White(4) });
-            var hand = new HandState(P, candles, deck, false, With(P, ItemType.Bacchus));
-            hand.Advance();
-            hand.Advance();
-            hand.UseItem(P, ItemType.Bacchus, null);
-            PlayToEnd(hand);
-
-            Assert.That(hand.Result.IsSplit, Is.True);
-            Assert.That(hand.Result.BacchusExtra, Is.EqualTo(0));
-            Assert.That(candles.Get(P), Is.EqualTo(5));
-            Assert.That(candles.Get(O), Is.EqualTo(5));
-        }
-
-        [Test]
-        public void Bacchus_BothUse_StillOnlyDouble()
-        {
-            var candles = new CandleLedger(5, 5);
-            var items = With(P, ItemType.Bacchus);
-            items.TryAdd(O, ItemType.Bacchus);
-            HandState hand = PlayerWinsHand(candles, items);
-            hand.UseItem(P, ItemType.Bacchus, null);
-            hand.Bet(P, BetAction.CheckCall);
-            hand.UseItem(O, ItemType.Bacchus, null);
-            hand.Bet(O, BetAction.CheckCall);
-            PlayToEnd(hand);
-
-            Assert.That(hand.Result.BacchusExtra, Is.EqualTo(1)); // 패자가 건 참가비 1만큼 한 번만
-            Assert.That(candles.Get(P), Is.EqualTo(7));
-            Assert.That(candles.Get(O), Is.EqualTo(3));
-        }
-
-        // ---------------------------------------------------------------- AI 아이템 사용 (5-3)
-
-        private static readonly ItemType[] All = { ItemType.Lighter, ItemType.Cigarette, ItemType.Bacchus };
-
-        [Test]
-        public void AI_Lighter_FirstWhenTwoOrFewerCandles()
+        public void AI_Lighter_OnlyWhenTwoOrFewerCandles()
         {
             AIPersonality personality = AIPersonality.Default(OpponentId.Player4);
+            var usable = new[] { ItemType.Lighter };
 
-            Assert.That(AIBrain.ChooseItem(All, 2, 0.5, personality, new GameRandom(1)), Is.EqualTo(ItemType.Lighter));
-            Assert.That(AIBrain.ChooseItem(All, 2, 0.9, personality, new GameRandom(1)), Is.EqualTo(ItemType.Lighter));
+            Assert.That(AIBrain.ChooseItem(usable, 3, 0.5, personality), Is.Null);
+            Assert.That(AIBrain.ChooseItem(usable, 2, 0.5, personality), Is.EqualTo(ItemType.Lighter));
+            Assert.That(AIBrain.ChooseItem(usable, 1, 0.9, personality), Is.EqualTo(ItemType.Lighter));
         }
 
-        [Test]
-        public void AI_Lighter_OtherwiseAfterCigaretteAndBacchus()
-        {
-            AIPersonality personality = AIPersonality.Default(OpponentId.Player4);
-
-            Assert.That(AIBrain.ChooseItem(All, 5, 0.5, personality, new GameRandom(1)), Is.EqualTo(ItemType.Cigarette), "애매한 승률이면 담배가 먼저");
-            Assert.That(AIBrain.ChooseItem(All, 5, 0.8, personality, new GameRandom(1)), Is.EqualTo(ItemType.Bacchus), "강한 패면 박카스가 먼저");
-            Assert.That(AIBrain.ChooseItem(All, 5, 0.65, personality, new GameRandom(1)), Is.EqualTo(ItemType.Lighter), "다른 아이템을 안 쓰면 라이터 (손해가 없다)");
-            Assert.That(AIBrain.ChooseItem(new[] { ItemType.Lighter }, 9, 0.1, personality, new GameRandom(1)), Is.EqualTo(ItemType.Lighter));
-            Assert.That(AIBrain.ChooseItem(new[] { ItemType.Cigarette }, 5, 0.9, personality, new GameRandom(1)), Is.Null);
-        }
-
-        [TestCase(0.40, true)]
-        [TestCase(0.50, true)]
-        [TestCase(0.60, true)]
         [TestCase(0.39, false)]
+        [TestCase(0.40, true)]
+        [TestCase(0.55, true)]
+        [TestCase(0.60, true)]
         [TestCase(0.61, false)]
         public void AI_Cigarette_WhenEquityIsAmbiguous(double equity, bool uses)
         {
-            ItemType? item = AIBrain.ChooseItem(new[] { ItemType.Cigarette }, 5, equity, AIPersonality.Default(OpponentId.Player4), new GameRandom(1));
+            ItemType? item = AIBrain.ChooseItem(new[] { ItemType.Cigarette }, 4, equity, AIPersonality.Default(OpponentId.Player2));
 
             Assert.That(item.HasValue, Is.EqualTo(uses));
         }
 
         [Test]
-        public void AI_Bacchus_WhenEquityHigh()
+        public void AI_Cigarette_NotTwiceAfterPeek()
         {
-            AIPersonality personality = AIPersonality.Default(OpponentId.Player2);
+            Assert.That(AIBrain.ChooseItem(new[] { ItemType.Cigarette }, 4, 0.5, AIPersonality.Default(OpponentId.Player2), true), Is.Null);
+        }
 
-            Assert.That(AIBrain.ChooseItem(new[] { ItemType.Bacchus }, 5, 0.75, personality, new GameRandom(1)), Is.EqualTo(ItemType.Bacchus));
-            Assert.That(AIBrain.ChooseItem(new[] { ItemType.Bacchus }, 5, 0.70, personality, new GameRandom(1)), Is.Null);
+        [TestCase(2, false)]
+        [TestCase(3, true)]
+        [TestCase(6, true)]
+        public void AI_Stimulant_WhenLoadIsThreeOrMore(int load, bool uses)
+        {
+            Assert.That(AIBrain.ChooseStimulant(load, true, AIPersonality.Default(OpponentId.Player3)), Is.EqualTo(uses));
+            Assert.That(AIBrain.ChooseStimulant(load, false, AIPersonality.Default(OpponentId.Player3)), Is.False);
         }
 
         [Test]
-        public void AI_Player3_UsesBacchusAsBluff_AtBluffRate()
+        public void AI_Swap_NewKind_ReplacesDuplicate()
         {
-            AIPersonality thug = AIPersonality.Default(OpponentId.Player3);
-            AIPersonality businessman = AIPersonality.Default(OpponentId.Player4);
-            var random = new GameRandom(5);
-            const int trials = 5000;
-            int thugUses = 0;
-            int businessmanUses = 0;
-            for (int i = 0; i < trials; i++)
-            {
-                if (AIBrain.ChooseItem(new[] { ItemType.Bacchus }, 5, 0.1, thug, random) == ItemType.Bacchus)
-                {
-                    thugUses++;
-                }
+            var held = new[] { ItemType.Stimulant, ItemType.Stimulant };
+            ItemType? discard = AIBrain.ChooseSwap(held, new[] { ItemType.Stimulant }, ItemType.Cigarette, 4, 4);
 
-                if (AIBrain.ChooseItem(new[] { ItemType.Bacchus }, 5, 0.1, businessman, random) == ItemType.Bacchus)
-                {
-                    businessmanUses++;
-                }
-            }
-
-            Assert.That(thugUses / (double)trials, Is.EqualTo(thug.BluffProbability).Within(0.02));
-            Assert.That(businessmanUses, Is.EqualTo(0));
+            Assert.That(discard, Is.EqualTo(ItemType.Stimulant));
         }
 
         [Test]
-        public void RandomMatchesWithItems_CandlesOnlyGrowByLighterUses()
+        public void AI_Swap_HurtTakesLighter()
         {
-            for (int seed = 0; seed < 40; seed++)
+            var held = new[] { ItemType.Cigarette, ItemType.Stimulant };
+            ItemType? discard = AIBrain.ChooseSwap(held, new[] { ItemType.Cigarette, ItemType.Stimulant }, ItemType.Lighter, 3, 4);
+
+            Assert.That(discard, Is.EqualTo(ItemType.Cigarette));
+        }
+
+        [Test]
+        public void AI_Swap_OtherwiseSkips()
+        {
+            var held = new[] { ItemType.Cigarette, ItemType.Stimulant };
+
+            Assert.That(AIBrain.ChooseSwap(held, new[] { ItemType.Cigarette }, ItemType.Stimulant, 4, 4), Is.Null);
+            Assert.That(AIBrain.ChooseSwap(held, new[] { ItemType.Cigarette, ItemType.Stimulant }, ItemType.Lighter, 4, 4), Is.Null, "다치지 않았으면 라이터를 받지 않는다");
+        }
+
+        // ------------------------------------------------------------------ 시뮬레이터
+
+        [Test]
+        public void Simulator_MatchesEnd_WithBulletRoulette()
+        {
+            foreach (OpponentId opponent in new[] { OpponentId.Player2, OpponentId.Player3, OpponentId.Player4, OpponentId.Reaper })
             {
-                var random = new GameRandom(seed);
-                var match = new MatchState(MatchConfig.For(OpponentId.Player3), random);
-                int total = match.Candles.Total;
-                int lighters = 0;
-                match.DecideTurnOrder();
-                int guard = 0;
-                while (!match.IsOver)
-                {
-                    Assert.That(++guard, Is.LessThan(5000));
-                    HandState hand = match.StartNextHand();
-                    while (!hand.IsComplete)
-                    {
-                        if (hand.IsBetting)
-                        {
-                            Seat actor = hand.CurrentRound.CurrentActor;
-                            IReadOnlyList<ItemType> usable = hand.GetUsableItems(actor);
-                            if (usable.Count > 0 && random.NextDouble() < 0.5)
-                            {
-                                ItemUse use = hand.UseItem(actor, usable[random.Next(usable.Count)], random);
-                                if (use.Item == ItemType.Lighter)
-                                {
-                                    lighters++;
-                                }
-                            }
+                SimulationSummary summary = MatchSimulator.RunMany("test_" + opponent, MatchConfig.For(opponent),
+                    new AIPersonality(0.35, 0.6, 0.1, 1, 1, true), AIPersonality.Default(opponent), 40, 11, 100);
 
-                            IReadOnlyList<BetAction> legal = hand.CurrentRound.GetLegalActions();
-                            hand.Bet(actor, legal[random.Next(legal.Count)]);
-                        }
-                        else
-                        {
-                            hand.Advance();
-                        }
-
-                        Assert.That(match.Candles.Total, Is.EqualTo(total + lighters), "seed " + seed);
-                    }
-                }
-
-                Assert.That(match.Candles.Pot, Is.EqualTo(0));
+                Assert.That(summary.Matches, Is.EqualTo(40));
+                Assert.That(summary.AverageHands, Is.LessThan(30), opponent + ": 승부가 너무 길다");
+                Assert.That(summary.ShotsPerHand, Is.GreaterThan(0));
             }
         }
     }

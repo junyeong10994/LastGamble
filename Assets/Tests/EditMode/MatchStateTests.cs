@@ -4,6 +4,7 @@ using NUnit.Framework;
 
 namespace LastGamble.Tests
 {
+    /// <summary>승부 (CLAUDE.md 4-2, 총알 룰렛): 촛불 4/4/5, 총알 2발로 시작, 판마다 +3 (포기 +2), 승패 판정.</summary>
     public class MatchStateTests
     {
         private const Seat P = Seat.Player;
@@ -12,23 +13,46 @@ namespace LastGamble.Tests
         [TestCase(OpponentId.Player2)]
         [TestCase(OpponentId.Player3)]
         [TestCase(OpponentId.Player4)]
-        public void NormalOpponents_FiveVsFive_NormalRule(OpponentId opponent)
+        public void NormalOpponents_FourVsFour_NormalRule_Items(OpponentId opponent)
         {
             MatchConfig config = MatchConfig.For(opponent);
 
-            Assert.That(config.PlayerStartingCandles, Is.EqualTo(5));
-            Assert.That(config.OpponentStartingCandles, Is.EqualTo(5));
+            Assert.That(config.PlayerStartingCandles, Is.EqualTo(4));
+            Assert.That(config.OpponentStartingCandles, Is.EqualTo(4));
             Assert.That(config.CommunityAfterSecondBetting, Is.False);
+            Assert.That(config.ItemsEnabled, Is.True, "아이템은 첫 승부부터");
         }
 
         [Test]
-        public void Reaper_FiveVsSeven_SpecialRule()
+        public void Reaper_FourVsFive_SpecialRule()
         {
             MatchConfig config = MatchConfig.For(OpponentId.Reaper);
 
-            Assert.That(config.PlayerStartingCandles, Is.EqualTo(5));
-            Assert.That(config.OpponentStartingCandles, Is.EqualTo(7));
+            Assert.That(config.PlayerStartingCandles, Is.EqualTo(4));
+            Assert.That(config.OpponentStartingCandles, Is.EqualTo(5));
             Assert.That(config.CommunityAfterSecondBetting, Is.True);
+        }
+
+        [Test]
+        public void RuleConfig_ChangesCandlesAndBullets()
+        {
+            var rules = new RuleConfig(playerCandles: 3, opponentCandles: 6, reaperCandles: 8, startingBullets: 4);
+            var match = new MatchState(MatchConfig.For(OpponentId.Reaper, rules), new GameRandom(1));
+
+            Assert.That(match.Candles.Get(P), Is.EqualTo(3));
+            Assert.That(match.Candles.Get(O), Is.EqualTo(8));
+            Assert.That(match.Bullets.Get(P), Is.EqualTo(4));
+            Assert.That(match.Bullets.Get(O), Is.EqualTo(4));
+        }
+
+        [Test]
+        public void Match_StartsWithTwoBulletsEach()
+        {
+            var match = new MatchState(MatchConfig.For(OpponentId.Player2), new GameRandom(1));
+
+            Assert.That(match.Bullets.Get(P), Is.EqualTo(2));
+            Assert.That(match.Bullets.Get(O), Is.EqualTo(2));
+            Assert.That(match.Candles.Get(P), Is.EqualTo(4));
         }
 
         [Test]
@@ -67,6 +91,24 @@ namespace LastGamble.Tests
         }
 
         [Test]
+        public void BulletsCarryOver_PlusThreePerHand_PlusTwoForFolder()
+        {
+            var match = new MatchState(MatchConfig.For(OpponentId.Player2), new GameRandom(42));
+            match.DecideTurnOrder();
+
+            HandState hand = match.StartNextHand();
+            Seat folder = hand.First;
+            FoldImmediately(hand);
+
+            Assert.That(match.Bullets.Get(folder), Is.EqualTo(2 + 2));
+            Assert.That(match.Bullets.Get(folder.Other()), Is.EqualTo(2 + 3));
+
+            HandState next = match.StartNextHand();
+            next.Advance();
+            Assert.That(next.Bullets.Get(folder), Is.EqualTo(4), "쓰지 않은 총알은 이월된다");
+        }
+
+        [Test]
         public void StartNextHand_WhileHandInProgress_Throws()
         {
             var match = new MatchState(MatchConfig.For(OpponentId.Player2), new GameRandom(1));
@@ -77,64 +119,70 @@ namespace LastGamble.Tests
         }
 
         [Test]
-        public void PlayerLosesAllCandles_PlayerLost()
+        public void StartNextHand_WhileAwaitingShot_Throws()
         {
-            // 매 판 체크만 하고 쇼다운에서 상대가 이기도록 덱을 지정 → 주인공이 참가비 1개씩 잃는다.
-            // 마지막 판은 참가비를 내면 주인공 촛불이 0개(올인)가 되어 체크만 가능하다.
+            MatchState match = null;
+            match = new MatchState(MatchConfig.For(OpponentId.Player2, null), new GameRandom(7),
+                () => DeckWhereWinnerIs(P, match.GetFirstSeatForHand(match.HandsStarted)));
+            match.DecideTurnOrder();
+            HandState hand = match.StartNextHand();
+            PlayCheckingToShowdown(hand);
+
+            Assert.That(hand.IsAwaitingShot, Is.True);
+            Assert.That(match.Outcome, Is.EqualTo(MatchOutcome.InProgress));
+            Assert.Throws<InvalidOperationException>(() => match.StartNextHand());
+        }
+
+        [Test]
+        public void PlayerShotUntilNoCandles_PlayerLost()
+        {
+            // 매 판 체크만 하고 상대가 쇼다운에서 이겨 가진 총알을 모두(최대 6발) 넣고 쏜다 → 주인공 촛불 4개가 다 꺼진다
             MatchState match = null;
             match = new MatchState(MatchConfig.For(OpponentId.Player2), new GameRandom(7),
                 () => DeckWhereWinnerIs(O, match.GetFirstSeatForHand(match.HandsStarted)));
             match.DecideTurnOrder();
 
-            for (int i = 0; i < 5; i++)
+            int guard = 0;
+            int lost = 0;
+            while (!match.IsOver)
             {
-                Assert.That(match.Outcome, Is.EqualTo(MatchOutcome.InProgress));
+                Assert.That(++guard, Is.LessThan(50));
                 HandState hand = match.StartNextHand();
                 PlayCheckingToShowdown(hand);
-                Assert.That(hand.Result.Winner, Is.EqualTo(O));
+                Assert.That(hand.Shooter, Is.EqualTo(O));
+                lost += hand.Fire(hand.MaxLoad, new GameRandom(100 + guard)).CandlesLost;
             }
 
+            Assert.That(lost, Is.EqualTo(4));
+
             Assert.That(match.Candles.Get(P), Is.EqualTo(0));
-            Assert.That(match.Candles.Get(O), Is.EqualTo(10));
+            Assert.That(match.Candles.Get(O), Is.EqualTo(4));
             Assert.That(match.Outcome, Is.EqualTo(MatchOutcome.PlayerLost));
             Assert.That(match.IsOver, Is.True);
             Assert.Throws<InvalidOperationException>(() => match.StartNextHand());
         }
 
         [Test]
-        public void ReaperLosesAllCandles_PlayerWon()
+        public void ReaperShotFiveTimes_PlayerWon()
         {
             MatchState match = null;
             match = new MatchState(MatchConfig.For(OpponentId.Reaper), new GameRandom(7),
                 () => DeckWhereWinnerIs(P, match.GetFirstSeatForHand(match.HandsStarted)));
             match.DecideTurnOrder();
 
-            for (int i = 0; i < 7; i++)
+            int guard = 0;
+            while (!match.IsOver)
             {
-                Assert.That(match.Outcome, Is.EqualTo(MatchOutcome.InProgress));
+                Assert.That(++guard, Is.LessThan(50));
                 HandState hand = match.StartNextHand();
                 PlayCheckingToShowdown(hand);
-                Assert.That(hand.Result.Winner, Is.EqualTo(P));
+                Assert.That(hand.Shooter, Is.EqualTo(P));
+                hand.Fire(hand.MaxLoad, new GameRandom(guard));
             }
 
             Assert.That(match.Candles.Get(O), Is.EqualTo(0));
-            Assert.That(match.Candles.Get(P), Is.EqualTo(12));
+            Assert.That(match.Candles.Get(P), Is.EqualTo(4));
             Assert.That(match.Outcome, Is.EqualTo(MatchOutcome.PlayerWon));
-        }
-
-        [Test]
-        public void ZeroCandlesDuringHand_IsStillInProgress()
-        {
-            // 주인공 촛불 1개: 참가비를 내면 0개(올인)지만 판이 끝나기 전에는 패배가 아니다
-            var match = new MatchState(new MatchConfig(1, 5, false), new GameRandom(3));
-            match.DecideTurnOrder();
-            HandState hand = match.StartNextHand();
-            hand.Advance();
-            hand.Advance();
-
-            Assert.That(match.Candles.Get(P), Is.EqualTo(0));
-            Assert.That(match.Outcome, Is.EqualTo(MatchOutcome.InProgress));
-            Assert.That(hand.CurrentRound.IsAllIn, Is.True);
         }
 
         [Test]
@@ -156,22 +204,23 @@ namespace LastGamble.Tests
         }
 
         [Test]
-        public void RandomFullMatches_CandlesConserved_AndAlwaysFinish()
+        public void RandomFullMatches_BulletsConsistent_AndAlwaysFinish()
         {
-            // 무작위 행동으로 승부를 끝까지 돌려도 촛불 총합이 보존되고, 반드시 승패가 난다
-            for (int seed = 0; seed < 50; seed++)
+            // 무작위 행동·무작위 장전으로 승부를 끝까지 돌려도 총알 장부가 맞고, 촛불은 시작 수를 넘지 않으며, 반드시 승패가 난다
+            for (int seed = 0; seed < 60; seed++)
             {
                 var random = new GameRandom(seed);
                 OpponentId opponent = (OpponentId)(seed % 4);
                 var match = new MatchState(MatchConfig.For(opponent), random);
-                int total = match.Candles.Total;
                 match.DecideTurnOrder();
 
                 int guard = 0;
                 while (!match.IsOver)
                 {
-                    Assert.That(++guard, Is.LessThan(10000), "seed " + seed + ": 승부가 끝나지 않음");
+                    Assert.That(++guard, Is.LessThan(2000), "seed " + seed + ": 승부가 끝나지 않음");
                     HandState hand = match.StartNextHand();
+                    int before = match.Bullets.Get(P) + match.Bullets.Get(O);
+                    int spent = 0;
                     while (!hand.IsComplete)
                     {
                         if (hand.IsBetting)
@@ -180,16 +229,25 @@ namespace LastGamble.Tests
                             var legal = round.GetLegalActions();
                             hand.Bet(round.CurrentActor, legal[random.Next(legal.Count)]);
                         }
+                        else if (hand.IsAwaitingShot)
+                        {
+                            int load = 1 + random.Next(hand.MaxLoad);
+                            spent = load;
+                            hand.Fire(load, random);
+                        }
                         else
                         {
                             hand.Advance();
                         }
 
-                        Assert.That(match.Candles.Total, Is.EqualTo(total), "seed " + seed);
+                        Assert.That(match.Candles.Get(P), Is.InRange(0, 4), "seed " + seed);
                     }
+
+                    int granted = hand.Result.GetGranted(P) + hand.Result.GetGranted(O);
+                    Assert.That(match.Bullets.Pot, Is.EqualTo(0));
+                    Assert.That(match.Bullets.Get(P) + match.Bullets.Get(O), Is.EqualTo(before - spent + granted), "seed " + seed);
                 }
 
-                Assert.That(match.Candles.Pot, Is.EqualTo(0));
                 Assert.That(match.Candles.Get(P) == 0 || match.Candles.Get(O) == 0, Is.True);
             }
         }
@@ -197,14 +255,13 @@ namespace LastGamble.Tests
         private static void FoldImmediately(HandState hand)
         {
             hand.Advance();
-            hand.Advance();
             hand.Bet(hand.First, BetAction.Fold);
         }
 
-        /// <summary>모든 베팅을 체크로 넘기고 쇼다운까지 진행한다.</summary>
+        /// <summary>모든 베팅을 체크로 넘기고 쇼다운까지 진행한다 (승자가 있으면 발사 단계에서 멈춘다).</summary>
         private static void PlayCheckingToShowdown(HandState hand)
         {
-            while (!hand.IsComplete)
+            while (!hand.IsComplete && !hand.IsAwaitingShot)
             {
                 if (hand.IsBetting)
                 {

@@ -22,11 +22,8 @@ namespace LastGamble.Core
     /// <summary>승부 설정 (CLAUDE.md 4-2, 4-4).</summary>
     public sealed class MatchConfig
     {
-        public const int PlayerCandles = 5;
-        public const int NormalOpponentCandles = 5;
-        public const int ReaperCandles = 7;
-
-        public MatchConfig(int playerStartingCandles, int opponentStartingCandles, bool communityAfterSecondBetting, bool itemsEnabled = false)
+        /// <param name="rules">총알·레이즈 수치 (null이면 기획서 기본값). 시작 촛불은 앞의 두 인수가 정한다.</param>
+        public MatchConfig(int playerStartingCandles, int opponentStartingCandles, bool communityAfterSecondBetting, bool itemsEnabled = true, RuleConfig rules = null)
         {
             ItemsEnabled = itemsEnabled;
             if (playerStartingCandles < 1)
@@ -42,6 +39,7 @@ namespace LastGamble.Core
             PlayerStartingCandles = playerStartingCandles;
             OpponentStartingCandles = opponentStartingCandles;
             CommunityAfterSecondBetting = communityAfterSecondBetting;
+            Rules = rules ?? RuleConfig.Default;
         }
 
         public int PlayerStartingCandles { get; }
@@ -51,25 +49,23 @@ namespace LastGamble.Core
         /// <summary>사신전 특수 규칙: 공용 카드를 두 번째 베팅이 끝난 뒤에 공개한다.</summary>
         public bool CommunityAfterSecondBetting { get; }
 
-        /// <summary>아이템 사용 여부. 플레이어 2전은 규칙을 익히는 튜토리얼이라 아이템이 없다 (CLAUDE.md 4-8).</summary>
+        /// <summary>아이템 사용 여부. 총알 룰렛 규칙에서는 첫 승부부터 쓴다 (CLAUDE.md 4-8).</summary>
         public bool ItemsEnabled { get; }
 
-        /// <summary>상대별 기본 설정. 주인공 5개, 플레이어 2·3·4 각 5개, 사신 7개 + 특수 규칙, 플레이어 3부터 아이템.</summary>
-        public static MatchConfig For(OpponentId opponent)
-        {
-            bool items = opponent != OpponentId.Player2;
-            if (opponent == OpponentId.Reaper)
-            {
-                return new MatchConfig(PlayerCandles, ReaperCandles, true, items);
-            }
+        /// <summary>총알·레이즈 수치.</summary>
+        public RuleConfig Rules { get; }
 
-            return new MatchConfig(PlayerCandles, NormalOpponentCandles, false, items);
+        /// <summary>상대별 기본 설정: 촛불 주인공 4 / 플레이어 2·3·4 각 4 / 사신 5 (+ 공용 카드 늦게 공개), 아이템은 모든 승부.</summary>
+        public static MatchConfig For(OpponentId opponent, RuleConfig rules = null)
+        {
+            rules = rules ?? RuleConfig.Default;
+            return new MatchConfig(rules.PlayerCandles, rules.GetOpponentCandles(opponent), opponent == OpponentId.Reaper, true, rules);
         }
     }
 
     /// <summary>
-    /// 상대 한 명과의 승부 (여러 판). 촛불은 승부마다 초기화되며,
-    /// 판이 끝난 직후 상대 촛불이 0이면 승리, 내 촛불이 0이면 패배다 (CLAUDE.md 4-2).
+    /// 상대 한 명과의 승부 (여러 판). 촛불(목숨)과 총알(판돈)은 승부마다 초기화되며,
+    /// 판이 끝난 직후(발사 뒤) 상대 촛불이 0이면 승리, 내 촛불이 0이면 패배다 (CLAUDE.md 4-2).
     /// "다시 도전"은 같은 설정으로 MatchState를 새로 만들면 된다.
     /// </summary>
     public sealed class MatchState
@@ -98,12 +94,17 @@ namespace LastGamble.Core
             _deckFactory = deckFactory ?? (() => Deck.CreateShuffled(_random));
             _itemConfig = itemConfig ?? ItemConfig.Default;
             Candles = new CandleLedger(config.PlayerStartingCandles, config.OpponentStartingCandles);
+            Bullets = new BulletLedger(config.Rules.StartingBullets, config.Rules.StartingBullets);
             Items = config.ItemsEnabled ? new ItemInventory(_itemConfig.MaxHeld) : null;
         }
 
         public MatchConfig Config { get; }
 
+        /// <summary>촛불 (목숨).</summary>
         public CandleLedger Candles { get; }
+
+        /// <summary>총알 (판돈).</summary>
+        public BulletLedger Bullets { get; }
 
         /// <summary>양쪽 아이템 (아이템이 없는 승부면 null).</summary>
         public ItemInventory Items { get; }
@@ -120,7 +121,7 @@ namespace LastGamble.Core
         /// <summary>지금까지 시작한 판 수 (현재 판 번호).</summary>
         public int HandsStarted { get; private set; }
 
-        /// <summary>승부 결과. 판이 진행 중이면 촛불이 0이어도(올인) 아직 InProgress다.</summary>
+        /// <summary>승부 결과. 판이 진행 중(발사 전 포함)이면 아직 InProgress다.</summary>
         public MatchOutcome Outcome
         {
             get
@@ -191,7 +192,7 @@ namespace LastGamble.Core
             _lastGrants.Clear();
             if (Items != null)
             {
-                // 매 판 시작 시 각자 1개를 무작위로 받는다. 보유 한도가 차면 새로 받은 것을 버린다.
+                // 매 판 시작 시 각자 1개를 무작위로 받는다. 칸이 꽉 찼으면 Kept=false (바꾸거나 받지 않기를 고른다).
                 foreach (Seat seat in new[] { Seat.Player, Seat.Opponent })
                 {
                     ItemType item = _itemConfig.Roll(_random);
@@ -199,7 +200,7 @@ namespace LastGamble.Core
                 }
             }
 
-            CurrentHand = new HandState(GetFirstSeatForHand(HandsStarted), Candles, _deckFactory(), Config.CommunityAfterSecondBetting, Items);
+            CurrentHand = new HandState(GetFirstSeatForHand(HandsStarted), Candles, Bullets, _deckFactory(), Config.CommunityAfterSecondBetting, Items, Config.Rules);
             return CurrentHand;
         }
     }

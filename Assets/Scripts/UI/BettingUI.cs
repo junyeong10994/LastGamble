@@ -10,11 +10,10 @@ namespace LastGamble.UI
 {
     /// <summary>
     /// 베팅 버튼(체크/콜, 레이즈, 포기)과 아이템 버튼(종류별 1개, 개수 표시). 가능한 것만 활성화한다 (CLAUDE.md 6-4, 4-8).
+    /// 총알 룰렛: 콜·레이즈에 거는 총알 수와 남은 레이즈 횟수를 보여 준다. 각성제는 이겨서 쏠 때 쓰므로 여기서는 안내만 한다.
     /// </summary>
     public sealed class BettingUI : MonoBehaviour
     {
-        private static readonly ItemType[] ItemOrder = { ItemType.Lighter, ItemType.Cigarette, ItemType.Bacchus };
-
         [SerializeField] private GameObject panel;
         [SerializeField] private Button checkCallButton;
         [SerializeField] private Button raiseButton;
@@ -50,26 +49,28 @@ namespace LastGamble.UI
             Hide();
         }
 
-        public void Show(IReadOnlyList<BetAction> legal, bool facingRaise, string prompt, IReadOnlyList<ItemType> heldItems = null, IReadOnlyList<ItemType> usableItems = null, bool itemUsedThisHand = false)
+        public void Show(BetDecisionContext context, string prompt)
         {
             panel.SetActive(true);
-            checkCallLabel.text = facingRaise ? "콜 (+1)" : "체크";
-            raiseLabel.text = "레이즈 (+1)";
-            foldLabel.text = "포기";
-            SetButton(checkCallButton, checkCallLabel, Contains(legal, BetAction.CheckCall));
-            SetButton(raiseButton, raiseLabel, Contains(legal, BetAction.Raise));
-            SetButton(foldButton, foldLabel, Contains(legal, BetAction.Fold));
+            checkCallLabel.text = context.FacingRaise ? "콜 (총알 " + context.ToCall + "발)" : "체크";
+            raiseLabel.text = context.RaisesLeft > 0
+                ? (context.FacingRaise ? "다시 레이즈" : "레이즈") + " (총알 " + context.RaiseCost + "발)\n<size=17>이번 베팅 " + context.RaisesLeft + "번 남음</size>"
+                : "레이즈\n<size=17>이번 베팅은 더 못 올린다</size>";
+            foldLabel.text = "포기\n<size=17>총은 피하고, 다음 판 총알 " + context.BulletsAfterFold + "발</size>";
+            SetButton(checkCallButton, checkCallLabel, context.IsLegal(BetAction.CheckCall));
+            SetButton(raiseButton, raiseLabel, context.IsLegal(BetAction.Raise));
+            SetButton(foldButton, foldLabel, context.IsLegal(BetAction.Fold));
             if (promptText != null)
             {
                 promptText.text = prompt ?? string.Empty;
             }
 
-            // 아이템은 계속 모을 수 있으므로 종류별로 한 버튼에 개수를 붙여 보여 준다
-            var kinds = new List<ItemType>(ItemOrder.Length);
-            var counts = new List<int>(ItemOrder.Length);
-            foreach (ItemType kind in ItemOrder)
+            // 종류별로 한 버튼에 개수를 붙여 보여 준다
+            var kinds = new List<ItemType>(ItemTypeExtensions.All.Length);
+            var counts = new List<int>(ItemTypeExtensions.All.Length);
+            foreach (ItemType kind in ItemTypeExtensions.All)
             {
-                int count = CountItem(heldItems, kind);
+                int count = CountItem(context.HeldItems, kind);
                 if (count > 0)
                 {
                     kinds.Add(kind);
@@ -94,11 +95,22 @@ namespace LastGamble.UI
                 ItemType item = kinds[i];
                 _itemForButton[i] = item;
                 string count = counts[i] > 1 ? " ×" + counts[i] : string.Empty;
-                bool usable = usableItems != null && ContainsItem(usableItems, item);
+                bool usable = ContainsItem(context.UsableItems, item);
                 string description = item.Describe();
-                if (!usable && item == ItemType.Lighter && !itemUsedThisHand)
+                if (!usable)
                 {
-                    description = "촛불이 가득 차 있어 쓸 수 없다"; // 목숨이 처음 개수만큼 있을 때
+                    if (context.HasUsed(item))
+                    {
+                        description = "이번 판에 이미 썼다 (같은 종류는 한 판에 1번)";
+                    }
+                    else if (item == ItemType.Lighter)
+                    {
+                        description = "촛불이 모두 켜져 있어 쓸 수 없다";
+                    }
+                    else if (item == ItemType.Stimulant)
+                    {
+                        description = "이겨서 쏠 때 쓴다 (방아쇠 +1)";
+                    }
                 }
 
                 itemLabels[i].text = item.ToKoreanName() + count + "\n<size=17>" + description + "</size>";
@@ -145,18 +157,11 @@ namespace LastGamble.UI
         }
 
         /// <summary>버튼이 눌릴 때까지 기다린다.</summary>
-        public IEnumerator WaitForChoice(
-            IReadOnlyList<BetAction> legal,
-            bool facingRaise,
-            string prompt,
-            IReadOnlyList<ItemType> heldItems,
-            IReadOnlyList<ItemType> usableItems,
-            Action<TurnChoice> onChosen,
-            bool itemUsedThisHand = false)
+        public IEnumerator WaitForChoice(BetDecisionContext context, string prompt, Action<TurnChoice> onChosen)
         {
             _chosen = null;
             _listening = true;
-            Show(legal, facingRaise, prompt, heldItems, usableItems, itemUsedThisHand);
+            Show(context, prompt);
             while (!_chosen.HasValue)
             {
                 yield return null;
@@ -192,21 +197,13 @@ namespace LastGamble.UI
             }
         }
 
-        private static bool Contains(IReadOnlyList<BetAction> list, BetAction action)
-        {
-            for (int i = 0; i < list.Count; i++)
-            {
-                if (list[i] == action)
-                {
-                    return true;
-                }
-            }
-
-            return false;
-        }
-
         private static bool ContainsItem(IReadOnlyList<ItemType> list, ItemType item)
         {
+            if (list == null)
+            {
+                return false;
+            }
+
             for (int i = 0; i < list.Count; i++)
             {
                 if (list[i] == item)

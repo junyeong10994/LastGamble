@@ -42,6 +42,8 @@ namespace LastGamble.Game
         [SerializeField] private BettingUI betting;
         [Tooltip("아이템 칸이 꽉 찼을 때 바꾸기/받지 않기 버튼")]
         [SerializeField] private ItemSwapUI itemSwap;
+        [Tooltip("쇼다운에서 이겼을 때 장전 수(1~6발)·각성제 버튼")]
+        [SerializeField] private FireUI fireUI;
         [SerializeField] private HUD hud;
         [SerializeField] private SubtitleUI subtitle;
         [SerializeField] private ScreenFader fader;
@@ -58,6 +60,8 @@ namespace LastGamble.Game
         [SerializeField] private AIProfile[] aiProfiles;
         [Tooltip("아이템 지급 확률·보유 한도 (Assets/Data/ItemConfig.asset)")]
         [SerializeField] private ItemConfigAsset itemConfig;
+        [Tooltip("촛불 수·총알 지급량·레이즈 한도 (Assets/Data/RuleConfig.asset)")]
+        [SerializeField] private RuleConfigAsset ruleConfig;
         [Tooltip("켜면 주인공도 AI가 대신 둔다 (테스트용)")]
         [SerializeField] private bool autoPlay;
         [Tooltip("AI 결정 근거(추정 승률)를 콘솔에 남긴다")]
@@ -106,18 +110,22 @@ namespace LastGamble.Game
             }
 
             matchController.PlayerDecider = _auto
-                ? new AIBetDecider(null, random, new AIPersonality(0.35, 0.6, 0.1))
-                : (IBetDecider)new HumanBetDecider(betting, itemSwap);
+                ? new AIBetDecider(null, random, new AIPersonality(0.35, 0.6, 0.1, 1, 1, true))
+                : (IBetDecider)new HumanBetDecider(betting, itemSwap, fireUI);
             var opponentAI = new AIBetDecider(aiProfiles, random);
             if (logAIDecisions)
             {
                 opponentAI.Decided += LogDecision;
                 opponentAI.ItemChosen += (context, item, equity) =>
                     Debug.Log("[AI] " + OpponentInfo.ShortName(context.Opponent) + " 아이템 " + item.ToKoreanName() + " (승률 " + equity.ToString("0.00") + ", 촛불 " + context.MyCandles + ")");
+                opponentAI.ShotChosen += (context, choice) =>
+                    Debug.Log("[AI] " + OpponentInfo.ShortName(context.Opponent) + " 장전 " + choice + " (총알 " + context.Bullets + ", 상대 촛불 " + context.TargetCandles + ")");
             }
 
             matchController.OpponentDecider = opponentAI;
             matchController.ItemConfig = itemConfig != null ? itemConfig.ToConfig() : ItemConfig.Default;
+            matchController.Rules = ruleConfig != null ? ruleConfig.ToConfig() : RuleConfig.Default;
+            Debug.Log("[GameFlow] 규칙 " + matchController.Rules);
 
             hud.Clear();
             betting.Hide();
@@ -219,9 +227,10 @@ namespace LastGamble.Game
 
         private IEnumerator GameOver(OpponentId opponent, Action<bool> onRetry)
         {
+            // 쓰러져 암전된 화면 위로 사신의 목소리 (MatchController가 쓰러짐·암전까지 연출한다)
             State = GameFlowState.GameOver;
             yield return matchController.SayDealer(matchController.Lines.Get("player_lost_match", "여기까지다."), 2f);
-            string body = "내 촛불이 모두 꺼졌다.\n\n다시 도전하면 같은 상대와 처음부터 겨룬다.\n상대: " + OpponentInfo.DisplayName(opponent);
+            string body = "마지막 촛불이 꺼졌다.\n\n다시 도전하면 같은 상대와 처음부터 겨룬다.\n상대: " + OpponentInfo.DisplayName(opponent);
             int choice = 0;
             yield return choicePanel.Show("여기까지다.", body, new[] { "다시 도전", "타이틀로" }, index => choice = index, _auto ? 1.5f : -1f);
             if (choice == 1)
@@ -232,8 +241,15 @@ namespace LastGamble.Game
             }
 
             onRetry(true);
+            fader.SetColor(Color.black);
             yield return fader.FadeTo(1f, 0.6f);
+            if (cameraDirector != null)
+            {
+                cameraDirector.ReturnToSeat(); // 테이블 위로 쓰러졌던 시점을 자리로
+            }
+
             matchController.PrepareTable(opponent);
+            hud.SetVisible(true);
             yield return fader.FadeTo(0f, 0.8f);
         }
 

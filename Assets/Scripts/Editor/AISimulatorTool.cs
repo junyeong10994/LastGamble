@@ -19,8 +19,8 @@ namespace LastGamble.EditorTools
     {
         public const string OutputPath = "Docs/Balance/ai_simulation.csv";
 
-        /// <summary>주인공 자리를 대신 두는 "보통 플레이어" 성향 (난이도 곡선 측정용).</summary>
-        public static readonly AIPersonality StandardPlayer = new AIPersonality(0.35, 0.60, 0.10);
+        /// <summary>주인공 자리를 대신 두는 "보통 플레이어" 성향 (난이도 곡선 측정용): 1발 남기고 장전, 상대가 1개면 끝내기.</summary>
+        public static readonly AIPersonality StandardPlayer = new AIPersonality(0.35, 0.60, 0.10, 1, 1, true);
 
         [MenuItem("Tools/Last Gamble/Run AI Simulation", priority = 40)]
         public static void RunFromMenu()
@@ -40,24 +40,26 @@ namespace LastGamble.EditorTools
         {
             var watch = Stopwatch.StartNew();
             var personalities = LoadPersonalities();
+            RuleConfig rules = LoadRules();
+            ItemConfig items = LoadItems();
             var rows = new List<SimulationSummary>();
 
-            // 1. 난이도 곡선: 보통 플레이어 vs 각 상대 (실제 승부 설정: 촛불 수, 사신전 규칙, 아이템)
+            // 1. 난이도 곡선: 보통 플레이어 vs 각 상대 (실제 승부 설정: 촛불 수, 사신전 규칙, 아이템, 총알 수치)
             int seed = 1000;
             foreach (OpponentId opponent in new[] { OpponentId.Player2, OpponentId.Player3, OpponentId.Player4, OpponentId.Reaper })
             {
-                rows.Add(MatchSimulator.RunMany("standard_vs_" + opponent, MatchConfig.For(opponent), StandardPlayer, personalities[opponent], curveMatches, seed++));
+                rows.Add(MatchSimulator.RunMany("standard_vs_" + opponent, MatchConfig.For(opponent, rules), StandardPlayer, personalities[opponent], curveMatches, seed++, 200, items));
                 EditorUtility.DisplayProgressBar("AI 시뮬레이션", opponent.ToString(), rows.Count / 10f);
             }
 
-            // 2. 성향끼리 리그전: 같은 조건(5 대 5, 아이템 있음, 일반 규칙)
-            var neutral = new MatchConfig(MatchConfig.PlayerCandles, MatchConfig.NormalOpponentCandles, false, true);
+            // 2. 성향끼리 리그전: 같은 조건(일반 상대 촛불 대 촛불, 아이템 있음, 일반 규칙)
+            var neutral = new MatchConfig(rules.PlayerCandles, rules.OpponentCandles, false, true, rules);
             var ids = new[] { OpponentId.Player2, OpponentId.Player3, OpponentId.Player4, OpponentId.Reaper };
             for (int i = 0; i < ids.Length; i++)
             {
                 for (int j = i + 1; j < ids.Length; j++)
                 {
-                    rows.Add(MatchSimulator.RunMany(ids[i] + "_vs_" + ids[j], neutral, personalities[ids[i]], personalities[ids[j]], roundRobinMatches, seed++));
+                    rows.Add(MatchSimulator.RunMany(ids[i] + "_vs_" + ids[j], neutral, personalities[ids[i]], personalities[ids[j]], roundRobinMatches, seed++, 200, items));
                     EditorUtility.DisplayProgressBar("AI 시뮬레이션", ids[i] + " vs " + ids[j], rows.Count / 10f);
                 }
             }
@@ -77,11 +79,26 @@ namespace LastGamble.EditorTools
             report.AppendLine("[AISimulator] " + rows.Count + "개 대진, " + watch.Elapsed.TotalSeconds.ToString("F0") + "초 → " + OutputPath);
             foreach (SimulationSummary row in rows)
             {
-                report.AppendLine("  " + row.Name + ": 주인공 자리 승률 " + (row.PlayerWinRate * 100).ToString("F1") + "%, 평균 " + row.AverageHands.ToString("F1") + "판");
+                report.AppendLine("  " + row.Name + ": 주인공 자리 승률 " + (row.PlayerWinRate * 100).ToString("F1") + "%, 평균 " + row.AverageHands.ToString("F1")
+                    + "판 (최대 " + row.MaxHands + "), 판당 발사 " + row.ShotsPerHand.ToString("F2") + ", 발사당 꺼진 촛불 " + row.CandlesPerShotAll.ToString("F2")
+                    + ", 평균 장전 " + row.AverageLoad(Seat.Player).ToString("F1") + "/" + row.AverageLoad(Seat.Opponent).ToString("F1")
+                    + ", 판당 포기 " + row.FoldsPerHand(Seat.Player).ToString("F2") + "/" + row.FoldsPerHand(Seat.Opponent).ToString("F2"));
             }
 
             Debug.Log(report.ToString());
             return report.ToString();
+        }
+
+        private static RuleConfig LoadRules()
+        {
+            var asset = AssetDatabase.LoadAssetAtPath<RuleConfigAsset>(RuleConfigAsset.AssetPath);
+            return asset != null ? asset.ToConfig() : RuleConfig.Default;
+        }
+
+        private static ItemConfig LoadItems()
+        {
+            var asset = AssetDatabase.LoadAssetAtPath<ItemConfigAsset>("Assets/Data/ItemConfig.asset");
+            return asset != null ? asset.ToConfig() : ItemConfig.Default;
         }
 
         private static Dictionary<OpponentId, AIPersonality> LoadPersonalities()

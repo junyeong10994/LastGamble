@@ -5,7 +5,8 @@ intro_dealer = 살고 싶다면, 이기면 된다.
 match_start = 다음 손님이군. | 앉아라. 시간은 많지 않다.
 reaper_start = 이제 나와 하자.
 reaper_rule = 내 판에서는 공용 카드를 마지막 베팅이 끝난 뒤에 연다.
-items_intro = 이제부터는 도구도 쓸 수 있다. 판마다 하나씩 받는다.
+rules_intro = 총알을 걸어라. 이긴 쪽이 쏜다.
+items_intro = 도구는 판마다 하나씩 받는다.
 player_lost_match = 여기까지다.
 reaper_defeated = …이기는군. 돌아가라.
 
@@ -14,3 +15,7 @@ reaper_drawn_player = 내 카드를 뽑았군. 네가 뒤에 서라.
 reaper_drawn_opponent = 저쪽이 내 카드를 뽑았다. 네가 먼저다.
 redraw_reaper = 둘 다 내 카드라. 다시.
 redraw_same = 같은 숫자다. 다시.
+
+# 발사 (쇼다운 승자가 리볼버를 들 때)
+fire_player = 쏴라. | 들어라. 몇 발이든.
+fire_opponent = 받아라. | 눈을 감지 마라.
