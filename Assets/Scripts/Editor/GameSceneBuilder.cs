@@ -1,4 +1,5 @@
 using System.IO;
+using LastGamble.Game;
 using LastGamble.Presentation;
 using LastGamble.UI;
 using UnityEditor;
@@ -64,6 +65,8 @@ namespace LastGamble.EditorTools
             BuildCamera(refs);
             BuildUI(refs);
             BuildEventSystem();
+            BuildTableView(art, refs);
+            BuildSystems(refs);
 
             EditorSceneManager.SaveScene(scene, ScenePath);
             BuildSettingsUtil.EnsureScenes();
@@ -134,9 +137,9 @@ namespace LastGamble.EditorTools
             AddLight(bounce, LightType.Point, new Color(1f, 0.85f, 0.7f), 0.35f, 2.6f, LightShadows.None);
 
             // 촛불 불빛: 자리별로 하나씩 두고 촛불 수에 따라 밝기를 바꾼다 (아래에서 얼굴을 비춘다)
-            refs.PlayerGlow = Glow("PlayerCandleGlow", environment, new Vector3(0f, 0.9f, -0.41f), 1.0f);
-            refs.OpponentGlow = Glow("OpponentCandleGlow", environment, new Vector3(0f, 0.95f, 0.41f), 1.4f);
-            refs.PotGlow = Glow("PotCandleGlow", environment, new Vector3(-0.24f, 0.9f, 0f), 0.8f);
+            refs.PlayerGlow = Glow("PlayerCandleGlow", environment, new Vector3(-0.33f, 0.95f, -0.24f), 1.0f);
+            refs.OpponentGlow = Glow("OpponentCandleGlow", environment, new Vector3(0.3f, 0.98f, 0.3f), 1.4f);
+            refs.PotGlow = Glow("PotCandleGlow", environment, new Vector3(-0.22f, 0.92f, 0.02f), 0.8f);
         }
 
         private static Light Glow(string name, Transform parent, Vector3 position, float range)
@@ -275,15 +278,16 @@ namespace LastGamble.EditorTools
             Transform root = Empty("TableLayout", null, Vector3.zero).transform;
             var layout = root.gameObject.AddComponent<TableLayout>();
             Transform community = Empty("Community", root, new Vector3(0f, y, 0f)).transform;
-            Transform pot = Empty("Pot", root, new Vector3(-0.24f, y, 0f)).transform;
+            Transform pot = Empty("Pot", root, new Vector3(-0.22f, y, 0.02f)).transform;
             Transform playerCard0 = Empty("PlayerCard0", root, new Vector3(-0.058f, y, -0.27f), new Vector3(0f, -4f, 0f)).transform;
             Transform playerCard1 = Empty("PlayerCard1", root, new Vector3(0.058f, y, -0.27f), new Vector3(0f, 4f, 0f)).transform;
             Transform opponentCard0 = Empty("OpponentCard0", root, new Vector3(0.058f, y, 0.27f), new Vector3(0f, 4f, 0f)).transform;
             Transform opponentCard1 = Empty("OpponentCard1", root, new Vector3(-0.058f, y, 0.27f), new Vector3(0f, -4f, 0f)).transform;
             Transform playerDraw = Empty("PlayerDraw", root, new Vector3(0f, y, -0.13f)).transform;
             Transform opponentDraw = Empty("OpponentDraw", root, new Vector3(0f, y, 0.13f)).transform;
-            Transform playerCandles = Empty("PlayerCandles", root, new Vector3(0f, y, -0.41f)).transform;
-            Transform opponentCandles = Empty("OpponentCandles", root, new Vector3(0f, y, 0.41f)).transform;
+            // 촛불 줄은 카드를 가리지 않도록 각자의 왼쪽 앞에 둔다 (상대는 주인공이 볼 때 오른쪽 뒤)
+            Transform playerCandles = Empty("PlayerCandles", root, new Vector3(-0.36f, y, -0.33f)).transform;
+            Transform opponentCandles = Empty("OpponentCandles", root, new Vector3(0.36f, y, 0.33f)).transform;
 
             Wire(layout, "deck", refs.DeckAnchor);
             Wire(layout, "community", community);
@@ -294,6 +298,7 @@ namespace LastGamble.EditorTools
             Wire(layout, "opponentDraw", opponentDraw);
             Wire(layout, "playerCandles", playerCandles);
             Wire(layout, "opponentCandles", opponentCandles);
+            SetFloat(layout, "candleSpacing", 0.042f);
             refs.Layout = layout;
         }
 
@@ -391,6 +396,58 @@ namespace LastGamble.EditorTools
             new GameObject("EventSystem", typeof(EventSystem), typeof(InputSystemUIInputModule));
         }
 
+        // ------------------------------------------------------------------ 카드·촛불 연출, 게임 진행
+
+        private static void BuildTableView(GameArt art, SceneRefs refs)
+        {
+            var tableView = refs.Layout.gameObject.AddComponent<TableView>();
+            Wire(tableView, "layout", refs.Layout);
+            Wire(tableView, "cardArt", art.CardArt);
+            Wire(tableView, "cardFaceMaterial", art.CardFace);
+            Wire(tableView, "cardEdgeMaterial", art.CardEdge);
+            Wire(tableView, "waxMaterial", art.Wax);
+            Wire(tableView, "flameMaterial", art.Flame);
+            Wire(tableView, "playerGlow", refs.PlayerGlow);
+            Wire(tableView, "opponentGlow", refs.OpponentGlow);
+            Wire(tableView, "potGlow", refs.PotGlow);
+            refs.Table = tableView;
+        }
+
+        private static void BuildSystems(SceneRefs refs)
+        {
+            GameObject systems = Empty("GameSystems", null, Vector3.zero);
+
+            var match = systems.AddComponent<MatchController>();
+            Wire(match, "table", refs.Table);
+            Wire(match, "hud", refs.Hud);
+            Wire(match, "subtitle", refs.Subtitle);
+            Wire(match, "opponentView", refs.Opponent);
+            Wire(match, "dealer", refs.Dealer);
+            Wire(match, "dealerLines", LoadText(StoryDir + "/DealerLines.txt"));
+            refs.Match = match;
+
+            var flow = systems.AddComponent<GameFlowManager>();
+            Wire(flow, "matchController", match);
+            Wire(flow, "betting", refs.Betting);
+            Wire(flow, "hud", refs.Hud);
+            Wire(flow, "subtitle", refs.Subtitle);
+            Wire(flow, "fader", refs.Fader);
+            refs.Flow = flow;
+        }
+
+        private const string StoryDir = "Assets/Data/Story";
+
+        private static TextAsset LoadText(string path)
+        {
+            var text = AssetDatabase.LoadAssetAtPath<TextAsset>(path);
+            if (text == null)
+            {
+                throw new FileNotFoundException("텍스트 데이터가 없다: " + path);
+            }
+
+            return text;
+        }
+
         /// <summary>빌드 중 만든 주요 컴포넌트 (서로 연결할 때 사용).</summary>
         internal sealed class SceneRefs
         {
@@ -408,6 +465,9 @@ namespace LastGamble.EditorTools
             public SubtitleUI Subtitle;
             public BettingUI Betting;
             public ScreenFader Fader;
+            public TableView Table;
+            public MatchController Match;
+            public GameFlowManager Flow;
         }
     }
 }

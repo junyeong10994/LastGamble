@@ -1,0 +1,324 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Text;
+using LastGamble.Core;
+using LastGamble.Data;
+using LastGamble.Presentation;
+using LastGamble.UI;
+using UnityEngine;
+
+namespace LastGamble.Game
+{
+    /// <summary>
+    /// 상대 한 명과의 승부를 테이블 위에서 진행한다 (CLAUDE.md 4장).
+    /// 순서 정하기 → [참가비 → 배분 → 베팅 → 공용 카드 → 베팅 → 쇼다운 → 촛불 이동] 반복 → 승부 종료.
+    /// 규칙 판단은 전부 Core(MatchState/HandState)가 하고, 여기서는 그 결과를 연출한다.
+    /// </summary>
+    public sealed class MatchController : MonoBehaviour
+    {
+        [SerializeField] private TableView table;
+        [SerializeField] private HUD hud;
+        [SerializeField] private SubtitleUI subtitle;
+        [SerializeField] private OpponentView opponentView;
+        [SerializeField] private DealerView dealer;
+        [SerializeField] private TextAsset dealerLines;
+        [Tooltip("연출 대기 시간 배율 (작을수록 빠르다)")]
+        [SerializeField] private float pace = 1f;
+
+        private StoryText _lines;
+        private OpponentId _opponent;
+
+        public IBetDecider PlayerDecider { get; set; }
+
+        public IBetDecider OpponentDecider { get; set; }
+
+        /// <summary>진행 중(또는 마지막) 승부.</summary>
+        public MatchState Match { get; private set; }
+
+        public TableView Table => table;
+
+        public bool IsRunning { get; private set; }
+
+        public StoryText Lines => _lines ?? (_lines = StoryText.From(dealerLines));
+
+        /// <summary>연출 단계 알림 (사운드·테스트 캡처용): TurnOrder, TurnOrderShown, HandStart, Dealt, Bet, Community, Showdown, HandEnd.</summary>
+        public event Action<string> Step;
+
+        /// <summary>판 하나가 끝나고 촛불 정산 연출까지 마쳤을 때.</summary>
+        public event Action<HandState> HandFinished;
+
+        /// <summary>승부 시작 전에 상대와 촛불을 테이블에 올려 둔다.</summary>
+        public void PrepareTable(OpponentId opponent)
+        {
+            _opponent = opponent;
+            MatchConfig config = MatchConfig.For(opponent);
+            opponentView.Show(opponent);
+            dealer.SetVisible(opponent != OpponentId.Reaper);
+            table.DestroyCards();
+            table.SetupCandles(config.PlayerStartingCandles, config.OpponentStartingCandles);
+            hud.Clear();
+            hud.SetOpponent(OpponentInfo.DisplayName(opponent));
+            hud.SetCounts(0, config.PlayerStartingCandles, config.OpponentStartingCandles);
+        }
+
+        public IEnumerator RunMatch(OpponentId opponent, IRandom random, Action<MatchOutcome> onFinished)
+        {
+            if (PlayerDecider == null || OpponentDecider == null)
+            {
+                throw new InvalidOperationException("PlayerDecider와 OpponentDecider를 먼저 정해야 한다.");
+            }
+
+            IsRunning = true;
+            PrepareTable(opponent);
+            Match = new MatchState(MatchConfig.For(opponent), random);
+            hud.SetVisible(true);
+
+            string opening = opponent == OpponentId.Reaper
+                ? Lines.GetRandom("reaper_start", "이제 나와 하자.")
+                : Lines.GetRandom("match_start", "다음 손님이군.");
+            yield return subtitle.Say(opening, 1.8f * pace);
+            if (Match.Config.CommunityAfterSecondBetting)
+            {
+                // 사신전 특수 규칙은 반칙이 아니라 공개된 규칙으로 안내한다 (CLAUDE.md 11-2)
+                yield return subtitle.Say(Lines.Get("reaper_rule", "내 판에서는 공용 카드를 마지막 베팅이 끝난 뒤에 연다."), 3f * pace);
+            }
+
+            yield return DecideTurnOrder();
+
+            while (!Match.IsOver)
+            {
+                HandState hand = Match.StartNextHand();
+                yield return PlayHand(hand);
+                HandFinished?.Invoke(hand);
+            }
+
+            IsRunning = false;
+            onFinished?.Invoke(Match.Outcome);
+        }
+
+        // ------------------------------------------------------------------ 순서 정하기
+
+        private IEnumerator DecideTurnOrder()
+        {
+            Step?.Invoke("TurnOrder");
+            subtitle.SayAsync(Lines.Get("turn_order", "한 장씩 뽑아라. 낮은 쪽이 먼저다."), 1.6f * pace);
+            TurnOrderResult order = Match.DecideTurnOrder();
+            foreach (TurnOrderDraw draw in order.Draws)
+            {
+                yield return table.ShowTurnOrderDraw(draw);
+                Step?.Invoke("TurnOrderShown");
+                yield return Wait(0.9f);
+                if (draw.NeedsRedraw)
+                {
+                    bool reaper = draw.PlayerCard.IsReaper || draw.OpponentCard.IsReaper;
+                    hud.ShowAction(reaper ? "사신 카드가 나와 다시 뽑는다" : "같은 숫자라 다시 뽑는다");
+                    subtitle.SayAsync(Lines.GetRandom(reaper ? "redraw_reaper" : "redraw_same", "다시."), 1.2f * pace);
+                    yield return Wait(0.7f);
+                }
+
+                yield return table.CollectCards();
+            }
+
+            TurnOrderDraw final = order.FinalDraw;
+            hud.ShowAction("나 " + final.PlayerCard.Number + " · 상대 " + final.OpponentCard.Number + " → " + (order.First == Seat.Player ? "첫 판은 내가 선" : "첫 판은 상대가 선"));
+            yield return Wait(1.2f);
+        }
+
+        // ------------------------------------------------------------------ 한 판
+
+        private IEnumerator PlayHand(HandState hand)
+        {
+            Step?.Invoke("HandStart");
+            hud.SetHandInfo(Match.HandsStarted, hand.First);
+            hud.ShowResult(string.Empty);
+            hud.ShowAction(string.Empty);
+
+            hand.Advance(); // 참가비
+            yield return table.MoveAntes(HandState.AnteAmount);
+            UpdateCounts();
+
+            hand.Advance(); // 배분 (선 → 후 → 선 → 후)
+            var dealtPerSeat = new int[2];
+            foreach (DealtCard dealt in hand.DealOrder)
+            {
+                int index = dealtPerSeat[(int)dealt.Seat]++;
+                yield return table.DealHoleCard(dealt.Seat, index, dealt.Card, dealt.Seat == Seat.Player);
+            }
+
+            Step?.Invoke("Dealt");
+
+            while (!hand.IsComplete)
+            {
+                if (hand.IsBetting)
+                {
+                    yield return BettingTurn(hand);
+                }
+                else if (hand.Phase == HandPhase.RevealCommunity)
+                {
+                    hand.Advance();
+                    yield return table.RevealCommunity(hand.Community);
+                    hud.ShowAction("공용 카드: " + hand.Community.DisplayName);
+                    Step?.Invoke("Community");
+                    yield return Wait(0.6f);
+                }
+                else
+                {
+                    hand.Advance(); // 쇼다운: 판정과 정산은 Core가 한다
+                }
+            }
+
+            yield return ResolveHand(hand);
+        }
+
+        private IEnumerator BettingTurn(HandState hand)
+        {
+            BettingRound round = hand.CurrentRound;
+            Seat actor = round.CurrentActor;
+            BetDecisionContext context = CreateContext(hand, round, actor);
+            if (actor == Seat.Opponent)
+            {
+                hud.ShowAction("상대가 생각 중…");
+            }
+
+            BetAction? chosen = null;
+            IBetDecider decider = actor == Seat.Player ? PlayerDecider : OpponentDecider;
+            yield return decider.Decide(context, action => chosen = action);
+
+            BetAction decided = chosen ?? BetAction.CheckCall;
+            if (!round.IsLegal(decided))
+            {
+                Debug.LogWarning("[MatchController] " + actor + "의 " + decided + "은(는) 지금 할 수 없어 체크/콜로 바꾼다.");
+                decided = round.IsLegal(BetAction.CheckCall) ? BetAction.CheckCall : round.GetLegalActions()[0];
+            }
+
+            BetRecord record = hand.Bet(actor, decided);
+            hud.ShowAction(Describe(record));
+            Step?.Invoke("Bet");
+            if (record.Paid > 0)
+            {
+                yield return table.MoveToPot(actor, record.Paid);
+            }
+
+            UpdateCounts();
+            yield return Wait(0.35f);
+        }
+
+        private IEnumerator ResolveHand(HandState hand)
+        {
+            HandResult result = hand.Result;
+            if (result.Reason == HandEndReason.Showdown)
+            {
+                yield return table.RevealHoleCards(Seat.Opponent);
+                hud.ShowResult(DescribeShowdown(hand));
+                Step?.Invoke("Showdown");
+                yield return Wait(1.2f);
+            }
+            else
+            {
+                hud.ShowResult(result.FoldedBy == Seat.Player
+                    ? "포기했다 · 판돈 " + result.Pot + "개를 넘겨준다"
+                    : "상대가 포기했다 · 판돈 " + result.Pot + "개를 가져온다");
+            }
+
+            if (result.IsSplit)
+            {
+                yield return table.SplitPot();
+            }
+            else
+            {
+                yield return table.AwardPot(result.Winner.Value);
+            }
+
+            table.SyncWith(hand.Candles);
+            UpdateCounts();
+            yield return Wait(result.Reason == HandEndReason.Showdown ? 2.2f : 1.4f);
+            yield return table.CollectCards();
+            hud.ShowResult(string.Empty);
+            Step?.Invoke("HandEnd");
+        }
+
+        // ------------------------------------------------------------------ 도우미
+
+        private BetDecisionContext CreateContext(HandState hand, BettingRound round, Seat actor)
+        {
+            return new BetDecisionContext(
+                actor,
+                _opponent,
+                new List<Card>(hand.GetHoleCards(actor)),
+                hand.Community,
+                hand.Phase == HandPhase.FirstBetting ? 0 : 1,
+                hand.CommunityAfterSecondBetting,
+                round.GetLegalActions(),
+                round.IsFacingRaise,
+                hand.Candles.Pot,
+                hand.Candles.Get(actor),
+                hand.Candles.Get(actor.Other()));
+        }
+
+        private void UpdateCounts()
+        {
+            CandleLedger candles = Match.Candles;
+            hud.SetCounts(candles.Pot, candles.Get(Seat.Player), candles.Get(Seat.Opponent));
+        }
+
+        private string Describe(BetRecord record)
+        {
+            string who = record.Actor == Seat.Player ? "나" : "상대";
+            switch (record.Move)
+            {
+                case BetMove.Check:
+                    return who + ": 체크";
+                case BetMove.Call:
+                    return who + ": 콜 (+1)";
+                case BetMove.Raise:
+                    return who + ": 레이즈 (+1)";
+                default:
+                    return who + ": 포기";
+            }
+        }
+
+        private static string DescribeShowdown(HandState hand)
+        {
+            HandResult result = hand.Result;
+            var builder = new StringBuilder();
+            builder.Append("내 패: ").AppendLine(DescribeHand(result.PlayerHand.Value, hand.GetHoleCards(Seat.Player), hand.Community));
+            builder.Append("상대 패: ").AppendLine(DescribeHand(result.OpponentHand.Value, hand.GetHoleCards(Seat.Opponent), hand.Community));
+            if (result.IsSplit)
+            {
+                builder.Append("무승부 · 판돈을 반씩 나눈다");
+            }
+            else if (result.Winner == Seat.Player)
+            {
+                builder.Append("이겼다 · 판돈 ").Append(result.Pot).Append("개를 가져온다");
+            }
+            else
+            {
+                builder.Append("졌다 · 판돈 ").Append(result.Pot).Append("개를 넘겨준다");
+            }
+
+            return builder.ToString();
+        }
+
+        private static string DescribeHand(HandValue value, IReadOnlyList<Card> hole, Card community)
+        {
+            string text = value.Rank.ToKoreanName() + " (합 " + value.Sum + ")";
+            var cards = new[] { hole[0], hole[1], community };
+            for (int i = 0; i < cards.Length; i++)
+            {
+                if (cards[i].IsReaper)
+                {
+                    CardFace face = value.Faces[i];
+                    text += " · 사신 카드=" + (face.Color == CardColor.White ? "흰 " : "검 ") + face.Number;
+                }
+            }
+
+            return text;
+        }
+
+        private WaitForSeconds Wait(float seconds)
+        {
+            return new WaitForSeconds(seconds * pace);
+        }
+    }
+}
