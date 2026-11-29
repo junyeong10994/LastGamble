@@ -65,6 +65,7 @@ namespace LastGamble.EditorTools
             BuildCharacters(art, refs);
             BuildLayout(refs);
             BuildCamera(refs);
+            BuildEndingStage(art, refs);
             BuildUI(refs);
             BuildEventSystem();
             BuildTableView(art, refs);
@@ -326,8 +327,44 @@ namespace LastGamble.EditorTools
             camera.farClipPlane = 25f;
             go.transform.LookAt(new Vector3(0f, 0.88f, 0.3f));
             go.AddComponent<AudioListener>();
-            go.AddComponent<SeatedCameraController>();
+            var seated = go.AddComponent<SeatedCameraController>();
+            var director = go.AddComponent<CameraDirector>();
+            Wire(director, "seated", seated);
+            Wire(director, "lamp", refs.Lamp);
+            Wire(director, "lampFlicker", refs.Lamp.GetComponent<LampFlicker>());
             refs.Camera = camera;
+            refs.Director = director;
+        }
+
+        /// <summary>
+        /// 엔딩 마지막 정지 장면 (CLAUDE.md 2장): 어두운 골목 끝, 불 켜진 문으로 다시 걸어가는 주인공의 뒷모습.
+        /// 테이블에서 멀리 떨어진 곳에 두어 평소에는 안개에 가려 보이지 않는다.
+        /// </summary>
+        private static void BuildEndingStage(GameArt art, SceneRefs refs)
+        {
+            Transform stage = Empty("EndingStage", null, new Vector3(0f, 0f, 60f)).transform;
+            Prim(PrimitiveType.Plane, "Ground", stage, new Vector3(0f, 0f, 2f), new Vector3(0.4f, 1f, 1.4f), art.Floor);
+            Prim(PrimitiveType.Cube, "WallL", stage, new Vector3(-1.5f, 1.5f, 2f), new Vector3(0.1f, 3f, 14f), art.DarkWood);
+            Prim(PrimitiveType.Cube, "WallR", stage, new Vector3(1.5f, 1.5f, 2f), new Vector3(0.1f, 3f, 14f), art.DarkWood);
+            Prim(PrimitiveType.Cube, "BackL", stage, new Vector3(-0.95f, 1.5f, 5.5f), new Vector3(1.1f, 3f, 0.1f), art.DarkWood);
+            Prim(PrimitiveType.Cube, "BackR", stage, new Vector3(0.95f, 1.5f, 5.5f), new Vector3(1.1f, 3f, 0.1f), art.DarkWood);
+            Prim(PrimitiveType.Cube, "BackTop", stage, new Vector3(0f, 2.65f, 5.5f), new Vector3(0.8f, 0.7f, 0.1f), art.DarkWood);
+            Prim(PrimitiveType.Quad, "DoorLight", stage, new Vector3(0f, 1.15f, 5.53f), new Vector3(0.8f, 2.3f, 1f), art.Bulb);
+            GameObject doorGlow = Empty("DoorGlow", stage, new Vector3(0f, 1.4f, 4.9f));
+            AddLight(doorGlow, LightType.Point, new Color(1f, 0.72f, 0.45f), 2.2f, 6f, LightShadows.Soft);
+
+            // 걸어가는 뒷모습 (카메라 반대쪽을 본다)
+            Transform figure = Empty("Protagonist", stage, new Vector3(0.1f, 0f, 2.6f)).transform;
+            Limb("LegL", figure, new Vector3(-0.09f, 0.9f, 0f), new Vector3(-0.1f, 0.05f, 0.2f), 0.13f, art.Suit);
+            Limb("LegR", figure, new Vector3(0.09f, 0.9f, 0f), new Vector3(0.1f, 0.05f, -0.18f), 0.13f, art.Suit);
+            Prim(PrimitiveType.Capsule, "Torso", figure, new Vector3(0f, 1.2f, 0f), new Vector3(0.42f, 0.34f, 0.26f), art.Suit);
+            Prim(PrimitiveType.Sphere, "Head", figure, new Vector3(0f, 1.68f, 0f), new Vector3(0.2f, 0.24f, 0.22f), art.Hair);
+            Limb("ArmL", figure, new Vector3(-0.22f, 1.45f, 0f), new Vector3(-0.26f, 0.95f, -0.08f), 0.09f, art.Suit);
+            Limb("ArmR", figure, new Vector3(0.22f, 1.45f, 0f), new Vector3(0.25f, 0.95f, 0.1f), 0.09f, art.Suit);
+
+            Transform anchor = Empty("EndingCamera", stage, new Vector3(0f, 1.45f, -1.3f)).transform;
+            anchor.LookAt(stage.position + new Vector3(0f, 1.25f, 4f));
+            refs.EndingAnchor = anchor;
         }
 
         // ------------------------------------------------------------------ UI
@@ -564,6 +601,8 @@ namespace LastGamble.EditorTools
             Wire(flow, "choicePanel", refs.Choice);
             Wire(flow, "profileUI", refs.Profiles);
             WireArray(flow, "profiles", BuildProfiles());
+            Wire(flow, "cameraDirector", refs.Director);
+            Wire(flow, "endingAnchor", refs.EndingAnchor);
             Wire(flow, "introText", LoadText(StoryDir + "/Intro.txt"));
             Wire(flow, "endingText", LoadText(StoryDir + "/Ending.txt"));
             WireArray(flow, "aiProfiles", BuildAIProfiles());
@@ -620,6 +659,8 @@ namespace LastGamble.EditorTools
             public Transform DeckAnchor;
             public TableLayout Layout;
             public Camera Camera;
+            public CameraDirector Director;
+            public Transform EndingAnchor;
             public Canvas Canvas;
             public HUD Hud;
             public SubtitleUI Subtitle;

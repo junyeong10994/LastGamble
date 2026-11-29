@@ -45,6 +45,15 @@ namespace LastGamble.Tests
 
             var matches = new List<(OpponentId opponent, MatchOutcome outcome)>();
             flow.MatchFinished += (opponent, outcome) => matches.Add((opponent, outcome));
+            var flowSteps = new List<string>();
+            flow.FlowStep += step =>
+            {
+                flowSteps.Add(step);
+                if (captureDir != null)
+                {
+                    CaptureUtil.Capture(Camera.main, Path.Combine(captureDir, "flow-" + step + ".png"));
+                }
+            };
 
             // 사신전 특수 규칙: 공용 카드가 공개된 뒤에는 베팅이 없어야 한다
             var steps = new List<string>();
@@ -152,6 +161,7 @@ namespace LastGamble.Tests
             Assert.That(reaperHandsWithCommunity, Is.GreaterThan(0), "사신전 규칙을 확인할 판이 없었다");
             Assert.That(player2ItemUses, Is.EqualTo(0), "플레이어 2전(튜토리얼)에는 아이템이 없어야 한다");
             Assert.That(sawProfiles, Is.True, "로비에서 캐릭터 소개를 열지 못했다");
+            Assert.That(flowSteps, Is.EqualTo(new[] { "IntroAwake", "EndingStill" }), "인트로·엔딩 연출 단계");
             Assert.That(itemUses[ItemType.Lighter] + itemUses[ItemType.Cigarette] + itemUses[ItemType.Bacchus], Is.GreaterThan(0), "아이템이 한 번도 쓰이지 않았다");
 
             int losses = 0;

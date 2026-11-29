@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using LastGamble.AI;
 using LastGamble.Core;
 using LastGamble.Data;
+using LastGamble.Presentation;
 using LastGamble.UI;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -45,6 +46,10 @@ namespace LastGamble.Game
         [SerializeField] private CharacterProfile[] profiles;
         [SerializeField] private TextAsset introText;
         [SerializeField] private TextAsset endingText;
+        [SerializeField] private CameraDirector cameraDirector;
+        [Tooltip("엔딩 마지막 정지 장면의 카메라 위치")]
+        [SerializeField] private Transform endingAnchor;
+        [SerializeField] private float endingFogDensity = 0.12f;
         [Tooltip("상대별 AI 성향 (Assets/Data/AI)")]
         [SerializeField] private AIProfile[] aiProfiles;
         [Tooltip("아이템 지급 확률·보유 한도 (Assets/Data/ItemConfig.asset)")]
@@ -74,6 +79,9 @@ namespace LastGamble.Game
 
         /// <summary>승부가 끝날 때마다 (상대, 결과).</summary>
         public event Action<OpponentId, MatchOutcome> MatchFinished;
+
+        /// <summary>연출 단계 알림 (테스트 캡처용): IntroAwake, EndingStill.</summary>
+        public event Action<string> FlowStep;
 
         private IEnumerator Start()
         {
@@ -153,6 +161,10 @@ namespace LastGamble.Game
             State = GameFlowState.Intro;
             matchController.PrepareTable(first);
             hud.SetVisible(false);
+            if (cameraDirector != null)
+            {
+                cameraDirector.PrepareWakeUp();
+            }
 
             // 1. 검은 화면에 자막 몇 줄
             foreach (string line in StoryText.From(introText).GetAll("line"))
@@ -160,8 +172,20 @@ namespace LastGamble.Game
                 yield return subtitle.Say(line, 2.2f);
             }
 
-            // 2. 눈을 뜬다 (페이드 인)  3. 사신의 대사
-            yield return fader.FadeTo(0f, 2f);
+            // 2. 테이블에서 눈을 뜬다: 화면이 밝아지며 고개가 천천히 들리고 조명이 켜진다
+            StartCoroutine(fader.FadeTo(0f, 2.2f));
+            if (cameraDirector != null)
+            {
+                yield return cameraDirector.WakeUp(3.4f);
+            }
+            else
+            {
+                yield return new WaitForSeconds(2.2f);
+            }
+
+            FlowStep?.Invoke("IntroAwake");
+
+            // 3. 사신의 대사 → 곧바로 첫 승부
             yield return subtitle.Say(matchController.Lines.Get("intro_dealer", "살고 싶다면, 이기면 된다."), 2.4f);
             hud.SetVisible(true);
         }
@@ -240,10 +264,24 @@ namespace LastGamble.Game
                 yield return subtitle.Say(line, 2.6f);
             }
 
-            // 4. 다시 도박하러 걸어가는 뒷모습 → 페이드 아웃
+            // 4. 다시 도박하러 걸어가는 뒷모습 (정지 장면) → 페이드 아웃
             yield return fader.ColorTo(Color.black, 2f);
             subtitle.SetTextColor(new Color(0.9f, 0.86f, 0.8f));
-            yield return subtitle.Say(story.Get("final", "그는 다시 걸어 나갔다."), 2.8f);
+            if (cameraDirector != null && endingAnchor != null)
+            {
+                matchController.Table.DestroyCards();
+                RenderSettings.fogDensity = endingFogDensity;
+                cameraDirector.CutTo(endingAnchor);
+                yield return fader.FadeTo(0f, 2.5f);
+                FlowStep?.Invoke("EndingStill");
+                yield return subtitle.Say(story.Get("final", "그는 다시 걸어 나갔다."), 3f);
+                yield return new WaitForSeconds(1f);
+                yield return fader.FadeTo(1f, 2.5f);
+            }
+            else
+            {
+                yield return subtitle.Say(story.Get("final", "그는 다시 걸어 나갔다."), 2.8f);
+            }
 
             // 주인공의 사연은 엔딩 후에 열린다 (CLAUDE.md 2장)
             yield return profileUI.Show(profiles, profile => true, CharacterId.Protagonist, "계속", _auto ? 1.5f : -1f);
