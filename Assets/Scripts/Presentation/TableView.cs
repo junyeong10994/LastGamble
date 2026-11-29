@@ -30,9 +30,9 @@ namespace LastGamble.Presentation
         [SerializeField] private Light potGlow;
         [SerializeField] private float glowBase = 0.03f;
         [SerializeField] private float glowPerCandle = 0.05f;
-        [SerializeField] private float cardFlightTime = 0.35f;
-        [SerializeField] private float flipTime = 0.3f;
-        [SerializeField] private float candleMoveTime = 0.45f;
+        [SerializeField] private float cardFlightTime = 0.5f;
+        [SerializeField] private float flipTime = 0.42f;
+        [SerializeField] private float candleMoveTime = 0.62f;
         [Tooltip("쇼다운 때 상대 카드를 주인공 쪽으로 끌어오는 거리 (m)")]
         [SerializeField] private float revealPull = 0.13f;
 
@@ -506,7 +506,7 @@ namespace LastGamble.Presentation
                 lamp.Dip(0.2f);
             }
 
-            yield return new WaitForSeconds(0.5f);
+            yield return new WaitForSeconds(0.75f);
         }
 
         private void RelightAll(List<CandleView> candles)

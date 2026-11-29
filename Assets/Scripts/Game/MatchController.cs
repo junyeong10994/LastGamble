@@ -24,8 +24,8 @@ namespace LastGamble.Game
         [SerializeField] private DealerView dealer;
         [SerializeField] private TextAsset dealerLines;
         [SerializeField] private AudioDirector audioDirector;
-        [Tooltip("연출 대기 시간 배율 (작을수록 빠르다)")]
-        [SerializeField] private float pace = 1f;
+        [Tooltip("연출 대기 시간 배율 (작을수록 빠르다). 플레이테스트에서 너무 빠르다는 의견으로 1 → 1.6")]
+        [SerializeField] private float pace = 1.6f;
 
         private StoryText _lines;
         private OpponentId _opponent;

@@ -38,8 +38,8 @@ namespace LastGamble.Game
             AIProfile profile = Find(context.Opponent);
             AIPersonality personality = _overridePersonality ?? (profile != null ? profile.Personality : AIPersonality.Default(context.Opponent));
             int iterations = profile != null ? profile.Iterations : HandStrengthEstimator.DefaultIterations;
-            float minThink = profile != null ? profile.MinThinkSeconds : 0.8f;
-            float maxThink = profile != null ? profile.MaxThinkSeconds : 1.5f;
+            float minThink = profile != null ? profile.MinThinkSeconds : AIProfile.DefaultMinThink;
+            float maxThink = profile != null ? profile.MaxThinkSeconds : AIProfile.DefaultMaxThink;
 
             float started = Time.time;
             double equity = HandStrengthEstimator.Estimate(context.HoleCards, context.Community, context.PeekedCard, _random, iterations);

@@ -327,9 +327,7 @@ namespace LastGamble.EditorTools
             camera.farClipPlane = 25f;
             go.transform.LookAt(new Vector3(0f, 0.88f, 0.3f));
             go.AddComponent<AudioListener>();
-            var seated = go.AddComponent<SeatedCameraController>();
             var director = go.AddComponent<CameraDirector>();
-            Wire(director, "seated", seated);
             Wire(director, "lamp", refs.Lamp);
             Wire(director, "lampFlicker", refs.Lamp.GetComponent<LampFlicker>());
             refs.Camera = camera;

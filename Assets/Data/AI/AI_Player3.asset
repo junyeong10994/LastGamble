@@ -17,5 +17,5 @@ MonoBehaviour:
   raiseThreshold: 0.5
   bluffProbability: 0.3
   iterations: 500
-  minThinkSeconds: 0.8
-  maxThinkSeconds: 1.5
+  minThinkSeconds: 1.3
+  maxThinkSeconds: 2.3

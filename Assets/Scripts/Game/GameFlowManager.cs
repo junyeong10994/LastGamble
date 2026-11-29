@@ -169,7 +169,7 @@ namespace LastGamble.Game
             // 1. 검은 화면에 자막 몇 줄
             foreach (string line in StoryText.From(introText).GetAll("line"))
             {
-                yield return subtitle.Say(line, 2.2f);
+                yield return subtitle.Say(line, 2.8f);
             }
 
             // 2. 테이블에서 눈을 뜬다: 화면이 밝아지며 고개가 천천히 들리고 조명이 켜진다
@@ -186,7 +186,7 @@ namespace LastGamble.Game
             FlowStep?.Invoke("IntroAwake");
 
             // 3. 사신의 대사 → 곧바로 첫 승부
-            yield return matchController.SayDealer(matchController.Lines.Get("intro_dealer", "살고 싶다면, 이기면 된다."), 2.4f);
+            yield return matchController.SayDealer(matchController.Lines.Get("intro_dealer", "살고 싶다면, 이기면 된다."), 3f);
             hud.SetVisible(true);
         }
 
@@ -266,7 +266,7 @@ namespace LastGamble.Game
             subtitle.SetTextColor(EndingTextColor);
             foreach (string line in story.GetAll("line"))
             {
-                yield return subtitle.Say(line, 2.6f);
+                yield return subtitle.Say(line, 3.1f);
             }
 
             // 4. 다시 도박하러 걸어가는 뒷모습 (정지 장면) → 페이드 아웃

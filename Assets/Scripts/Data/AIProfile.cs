@@ -34,8 +34,12 @@ namespace LastGamble.Data
         [Header("계산·연출")]
         [Tooltip("몬테카를로 시뮬레이션 횟수")]
         [SerializeField, Min(50)] private int iterations = 500;
-        [SerializeField] private float minThinkSeconds = 0.8f;
-        [SerializeField] private float maxThinkSeconds = 1.5f;
+        [Tooltip("행동 전 생각하는 연출 (초). 플레이테스트 의견으로 0.8~1.5 → 1.3~2.3")]
+        [SerializeField] private float minThinkSeconds = DefaultMinThink;
+        [SerializeField] private float maxThinkSeconds = DefaultMaxThink;
+
+        public const float DefaultMinThink = 1.3f;
+        public const float DefaultMaxThink = 2.3f;
 
         public OpponentId Opponent => opponent;
 
@@ -61,8 +65,8 @@ namespace LastGamble.Data
             bluffProbability = (float)defaults.BluffProbability;
             bacchusAsBluff = DesignToggle.DesignDefault;
             iterations = HandStrengthEstimator.DefaultIterations;
-            minThinkSeconds = 0.8f;
-            maxThinkSeconds = 1.5f;
+            minThinkSeconds = DefaultMinThink;
+            maxThinkSeconds = DefaultMaxThink;
         }
     }
 }
