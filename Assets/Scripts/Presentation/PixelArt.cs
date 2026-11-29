@@ -205,6 +205,26 @@ namespace LastGamble.Presentation
             return ToTexture(px, size, size, "Floor", TextureWrapMode.Repeat);
         }
 
+        /// <summary>연기 파티클용 둥근 덩어리 (가장자리가 계단처럼 끊기는 로파이 알파).</summary>
+        public static Texture2D CreateSmoke()
+        {
+            const int size = 16;
+            var px = new Color32[size * size];
+            float center = (size - 1) * 0.5f;
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float distance = Mathf.Sqrt((x - center) * (x - center) + (y - center) * (y - center)) / (size * 0.5f);
+                    float alpha = Mathf.Clamp01(1f - distance);
+                    alpha = Mathf.Floor(alpha * 4f) / 4f; // 4단계로 끊는다
+                    px[y * size + x] = new Color32(255, 255, 255, (byte)(alpha * 255));
+                }
+            }
+
+            return ToTexture(px, size, size, "Smoke", TextureWrapMode.Clamp);
+        }
+
         private static Texture2D ToTexture(Color32[] px, int w, int h, string name, TextureWrapMode wrap)
         {
             var texture = new Texture2D(w, h, TextureFormat.RGBA32, false)

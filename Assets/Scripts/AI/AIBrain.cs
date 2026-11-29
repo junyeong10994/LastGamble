@@ -7,12 +7,16 @@ namespace LastGamble.AI
     /// <summary>상대 성향 수치 (CLAUDE.md 5-2). 플레이테스트로 조정한다.</summary>
     public readonly struct AIPersonality
     {
-        public AIPersonality(double foldThreshold, double raiseThreshold, double bluffProbability)
+        public AIPersonality(double foldThreshold, double raiseThreshold, double bluffProbability, bool bacchusAsBluff = false)
         {
             FoldThreshold = foldThreshold;
             RaiseThreshold = raiseThreshold;
             BluffProbability = bluffProbability;
+            BacchusAsBluff = bacchusAsBluff;
         }
+
+        /// <summary>박카스를 블러핑 확률만큼 승률과 무관하게 쓰는지 (플레이어 3, CLAUDE.md 5-3).</summary>
+        public bool BacchusAsBluff { get; }
 
         /// <summary>레이즈를 받았을 때 추정 승률이 이 값 미만이면 포기한다.</summary>
         public double FoldThreshold { get; }
@@ -31,7 +35,7 @@ namespace LastGamble.AI
                 case OpponentId.Player2:
                     return new AIPersonality(0.40, 0.75, 0.03); // 신중함
                 case OpponentId.Player3:
-                    return new AIPersonality(0.25, 0.50, 0.30); // 공격적
+                    return new AIPersonality(0.25, 0.50, 0.30, true); // 공격적, 박카스도 블러핑에 씀
                 case OpponentId.Player4:
                     return new AIPersonality(0.35, 0.65, 0.12); // 계산적
                 default:
@@ -123,6 +127,68 @@ namespace LastGamble.AI
             }
 
             return new AIDecision(BetAction.CheckCall, equity, false);
+        }
+
+        /// <summary>담배를 쓰는 애매한 승률 구간 (CLAUDE.md 5-3).</summary>
+        public const double CigaretteMinEquity = 0.40;
+        public const double CigaretteMaxEquity = 0.60;
+
+        /// <summary>박카스를 쓰는 승률 (CLAUDE.md 5-3).</summary>
+        public const double BacchusMinEquity = 0.75;
+
+        /// <summary>라이터를 쓰는 촛불 수 (이하).</summary>
+        public const int LighterMaxCandles = 2;
+
+        /// <summary>
+        /// 아이템 사용 판단 (CLAUDE.md 5-3). 한 판에 하나, 행동 직전에만 호출한다.
+        /// 라이터: 내 촛불 2개 이하이고 꺼진 촛불이 있으면 즉시. 담배: 승률 0.40~0.60.
+        /// 박카스: 승률 0.75 이상, 또는 BacchusAsBluff면 블러핑 확률만큼 승률과 무관하게.
+        /// </summary>
+        /// <param name="usable">지금 쓸 수 있는 아이템 (라이터는 꺼진 촛불이 있을 때만 들어 있다)</param>
+        public static ItemType? ChooseItem(IReadOnlyList<ItemType> usable, int myCandles, double equity, AIPersonality personality, IRandom random)
+        {
+            if (usable == null || usable.Count == 0)
+            {
+                return null;
+            }
+
+            if (ContainsItem(usable, ItemType.Lighter) && myCandles <= LighterMaxCandles)
+            {
+                return ItemType.Lighter;
+            }
+
+            if (ContainsItem(usable, ItemType.Cigarette) && equity >= CigaretteMinEquity && equity <= CigaretteMaxEquity)
+            {
+                return ItemType.Cigarette;
+            }
+
+            if (ContainsItem(usable, ItemType.Bacchus))
+            {
+                if (equity >= BacchusMinEquity)
+                {
+                    return ItemType.Bacchus;
+                }
+
+                if (personality.BacchusAsBluff && random.NextDouble() < personality.BluffProbability)
+                {
+                    return ItemType.Bacchus;
+                }
+            }
+
+            return null;
+        }
+
+        private static bool ContainsItem(IReadOnlyList<ItemType> list, ItemType item)
+        {
+            for (int i = 0; i < list.Count; i++)
+            {
+                if (list[i] == item)
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         private static bool Contains(IReadOnlyList<BetAction> list, BetAction action)

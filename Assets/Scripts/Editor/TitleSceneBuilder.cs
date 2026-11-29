@@ -99,7 +99,13 @@ namespace LastGamble.EditorTools
             Wire(titleScreen, "quitButton", quit);
             Wire(titleScreen, "fader", fader);
 
+            SetLayerRecursively(canvasGo, LayerMask.NameToLayer("UI"));
             GameSceneBuilder.BuildEventSystem();
+
+            // 타이틀: 낮은 드론만 (심전도 소리 없음)
+            var audio = Empty("Audio", null, Vector3.zero).AddComponent<AudioDirector>();
+            SetBool(audio, "ecgEnabled", false);
+            SetFloat(audio, "droneVolume", 0.16f);
 
             EditorSceneManager.SaveScene(scene, ScenePath);
             BuildSettingsUtil.EnsureScenes();

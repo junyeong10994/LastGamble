@@ -53,7 +53,7 @@ namespace LastGamble.Core
     /// <summary>한 판의 결과.</summary>
     public sealed class HandResult
     {
-        internal HandResult(HandEndReason reason, Seat? winner, Seat? foldedBy, int pot, HandValue? playerHand, HandValue? opponentHand)
+        internal HandResult(HandEndReason reason, Seat? winner, Seat? foldedBy, int pot, HandValue? playerHand, HandValue? opponentHand, int bacchusExtra)
         {
             Reason = reason;
             Winner = winner;
@@ -61,7 +61,11 @@ namespace LastGamble.Core
             Pot = pot;
             PlayerHand = playerHand;
             OpponentHand = opponentHand;
+            BacchusExtra = bacchusExtra;
         }
+
+        /// <summary>박카스 추가 정산으로 패자가 승자에게 더 넘긴 촛불 수 (없으면 0).</summary>
+        public int BacchusExtra { get; }
 
         public HandEndReason Reason { get; }
 
@@ -100,10 +104,19 @@ namespace LastGamble.Core
 
         private readonly CandleLedger _candles;
         private readonly Deck _deck;
+        private readonly ItemInventory _items;
         private readonly List<Card>[] _holeCards = { new List<Card>(HoleCardCount), new List<Card>(HoleCardCount) };
         private readonly List<DealtCard> _dealOrder = new List<DealtCard>(HoleCardCount * 2);
+        private readonly ItemType?[] _usedItems = new ItemType?[2];
+        private readonly Card[] _peeked = new Card[2];
 
         public HandState(Seat first, CandleLedger candles, Deck deck, bool communityAfterSecondBetting)
+            : this(first, candles, deck, communityAfterSecondBetting, null)
+        {
+        }
+
+        /// <param name="items">양쪽 아이템 (아이템이 없는 승부면 null).</param>
+        public HandState(Seat first, CandleLedger candles, Deck deck, bool communityAfterSecondBetting, ItemInventory items)
         {
             _candles = candles ?? throw new ArgumentNullException(nameof(candles));
             _deck = deck ?? throw new ArgumentNullException(nameof(deck));
@@ -114,7 +127,91 @@ namespace LastGamble.Core
 
             First = first;
             CommunityAfterSecondBetting = communityAfterSecondBetting;
+            _items = items;
             Phase = HandPhase.Ante;
+        }
+
+        // ------------------------------------------------------------------ 아이템 (CLAUDE.md 4-8)
+
+        public bool ItemsEnabled => _items != null;
+
+        /// <summary>이번 판에 박카스 효과가 걸렸는지 (양쪽이 모두 써도 2배 한 번).</summary>
+        public bool BacchusActive { get; private set; }
+
+        /// <summary>이번 판에 이 자리가 쓴 아이템 (한 판에 1개만).</summary>
+        public ItemType? GetUsedItem(Seat seat)
+        {
+            return _usedItems[(int)seat];
+        }
+
+        /// <summary>viewer가 담배로 엿본 상대 카드 (없으면 null). AI는 이 카드만 확정 정보로 쓸 수 있다.</summary>
+        public Card GetPeekedCard(Seat viewer)
+        {
+            return _peeked[(int)viewer];
+        }
+
+        /// <summary>
+        /// 지금 이 아이템을 쓸 수 있는지: 자기 베팅 차례에 행동하기 전, 한 판에 1개, 가지고 있을 때.
+        /// 라이터는 꺼진 촛불이 있어야 한다. 담배는 상대 카드가 공개되기 전(베팅 중)이어야 한다.
+        /// </summary>
+        public bool CanUseItem(Seat seat, ItemType item)
+        {
+            if (_items == null || !IsBetting || CurrentRound.CurrentActor != seat || _usedItems[(int)seat].HasValue || !_items.Contains(seat, item))
+            {
+                return false;
+            }
+
+            return item != ItemType.Lighter || _candles.CanRelight(seat);
+        }
+
+        /// <summary>지금 쓸 수 있는 아이템 목록 (중복 없음).</summary>
+        public IReadOnlyList<ItemType> GetUsableItems(Seat seat)
+        {
+            var usable = new List<ItemType>(3);
+            foreach (ItemType item in new[] { ItemType.Lighter, ItemType.Cigarette, ItemType.Bacchus })
+            {
+                if (CanUseItem(seat, item))
+                {
+                    usable.Add(item);
+                }
+            }
+
+            return usable;
+        }
+
+        public ItemUse UseItem(Seat seat, ItemType item, IRandom random)
+        {
+            if (!CanUseItem(seat, item))
+            {
+                throw new InvalidOperationException(seat + "은(는) 지금 " + item + "을(를) 쓸 수 없다.");
+            }
+
+            _items.Remove(seat, item);
+            _usedItems[(int)seat] = item;
+            Card peeked = null;
+            int peekedIndex = -1;
+            switch (item)
+            {
+                case ItemType.Lighter:
+                    _candles.Relight(seat);
+                    break;
+                case ItemType.Cigarette:
+                    if (random == null)
+                    {
+                        throw new ArgumentNullException(nameof(random));
+                    }
+
+                    List<Card> opponentCards = _holeCards[(int)seat.Other()];
+                    peekedIndex = random.Next(opponentCards.Count);
+                    peeked = opponentCards[peekedIndex];
+                    _peeked[(int)seat] = peeked;
+                    break;
+                default:
+                    BacchusActive = true;
+                    break;
+            }
+
+            return new ItemUse(seat, item, peeked, peekedIndex);
         }
 
         /// <summary>이번 판의 선 (카드를 먼저 받고 베팅도 먼저 한다).</summary>
@@ -258,10 +355,7 @@ namespace LastGamble.Core
             if (round.FoldedBy.HasValue)
             {
                 Seat folder = round.FoldedBy.Value;
-                Seat winner = folder.Other();
-                int pot = _candles.AwardPot(winner);
-                Result = new HandResult(HandEndReason.Fold, winner, folder, pot, null, null);
-                Phase = HandPhase.Complete;
+                Settle(HandEndReason.Fold, folder.Other(), folder, null, null);
                 return;
             }
 
@@ -289,7 +383,6 @@ namespace LastGamble.Core
             HandValue playerHand = HandEvaluator.Evaluate(playerCards[0], playerCards[1], Community);
             HandValue opponentHand = HandEvaluator.Evaluate(opponentCards[0], opponentCards[1], Community);
 
-            int pot = _candles.Pot;
             int comparison = playerHand.CompareTo(opponentHand);
             Seat? winner = null;
             if (comparison > 0)
@@ -301,16 +394,33 @@ namespace LastGamble.Core
                 winner = Seat.Opponent;
             }
 
+            Settle(HandEndReason.Showdown, winner, null, playerHand, opponentHand);
+        }
+
+        /// <summary>
+        /// 판돈 정산. 박카스: 승자가 판돈을 가져간 뒤, 패자가 판돈에 건 촛불 수만큼 추가로 승자에게 넘긴다
+        /// (모자라면 남은 촛불 전부). 무승부면 추가 정산 없음 (CLAUDE.md 4-8).
+        /// </summary>
+        private void Settle(HandEndReason reason, Seat? winner, Seat? folder, HandValue? playerHand, HandValue? opponentHand)
+        {
+            int pot = _candles.Pot;
+            int extra = 0;
             if (winner.HasValue)
             {
+                Seat loser = winner.Value.Other();
+                int loserCommitted = _candles.GetCommitted(loser);
                 _candles.AwardPot(winner.Value);
+                if (BacchusActive)
+                {
+                    extra = _candles.Transfer(loser, winner.Value, loserCommitted);
+                }
             }
             else
             {
                 _candles.SplitPot();
             }
 
-            Result = new HandResult(HandEndReason.Showdown, winner, null, pot, playerHand, opponentHand);
+            Result = new HandResult(reason, winner, folder, pot, playerHand, opponentHand, extra);
             Phase = HandPhase.Complete;
         }
     }

@@ -6,7 +6,7 @@ using UnityEngine;
 namespace LastGamble.Game
 {
     /// <summary>
-    /// 카드를 보지 않는 단순 결정 (테스트·자동 진행용). 대부분 체크/콜, 가끔 레이즈, 레이즈를 받으면 가끔 포기.
+    /// 카드를 보지 않는 단순 결정 (테스트용). 대부분 체크/콜, 가끔 레이즈, 레이즈를 받으면 가끔 포기. 아이템은 쓰지 않는다.
     /// </summary>
     public sealed class SimpleBetDecider : IBetDecider
     {
@@ -21,7 +21,7 @@ namespace LastGamble.Game
             _maxDelay = maxDelay;
         }
 
-        public IEnumerator Decide(BetDecisionContext context, Action<BetAction> onDecided)
+        public IEnumerator Decide(BetDecisionContext context, Action<TurnChoice> onDecided)
         {
             float delay = _minDelay + (float)_random.NextDouble() * (_maxDelay - _minDelay);
             if (delay > 0f)
@@ -32,15 +32,15 @@ namespace LastGamble.Game
             double roll = _random.NextDouble();
             if (context.FacingRaise && context.IsLegal(BetAction.Fold) && roll < 0.2)
             {
-                onDecided(BetAction.Fold);
+                onDecided(TurnChoice.Bet(BetAction.Fold));
             }
             else if (!context.FacingRaise && context.IsLegal(BetAction.Raise) && roll < 0.25)
             {
-                onDecided(BetAction.Raise);
+                onDecided(TurnChoice.Bet(BetAction.Raise));
             }
             else
             {
-                onDecided(BetAction.CheckCall);
+                onDecided(TurnChoice.Bet(BetAction.CheckCall));
             }
         }
     }

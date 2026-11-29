@@ -1,0 +1,24 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e09775bf27715384fb7d50f6ad6b4cab, type: 3}
+  m_Name: Profile_Protagonist
+  m_EditorClassIdentifier: LastGamble.Runtime::LastGamble.Data.CharacterProfile
+  id: 0
+  displayName: "\uC8FC\uC778\uACF5"
+  age: 33
+  job: "\uD68C\uC0AC\uC6D0"
+  story: "\uC9C0\uC778\uC774 \"\uB098\uB3C4 \uC774\uAC78\uB85C \uB3C8 \uB9CE\uC774
+    \uBC8C\uC5C8\uB2E4\"\uBA70 \uAD8C\uD55C \uB3C4\uBC15\uC5D0 \uC190\uC744 \uB314\uB2E4.
+    \uC810\uC810 \uBE60\uC838\uB4E4\uC5B4 \uAC00\uC871\uC758 \uB3C8\uACFC \uC9C0\uC778\uC758
+    \uB3C8\uAE4C\uC9C0 \uB04C\uC5B4\uB2E4 \uC37C\uACE0, \uACB0\uAD6D \uBAA8\uB4E0
+    \uAC83\uC744 \uC783\uC5C8\uB2E4."
+  unlock: 1

@@ -191,6 +191,27 @@ namespace LastGamble.Tests
             Assert.That(aggressiveRaises, Is.GreaterThan(cautiousRaises * 2));
         }
 
+        [Test]
+        public void Simulator_RunsMatchesToTheEnd_AndCountsAreConsistent()
+        {
+            SimulationSummary summary = MatchSimulator.RunMany("test", MatchConfig.For(OpponentId.Player3), new AIPersonality(0.35, 0.6, 0.1), AIPersonality.Default(OpponentId.Player3), 10, 77, 60);
+
+            Assert.That(summary.Matches, Is.EqualTo(10));
+            Assert.That(summary.PlayerWinRate, Is.InRange(0.0, 1.0));
+            Assert.That(summary.AverageHands, Is.GreaterThan(0));
+            Assert.That(summary.ItemsPerHand(Seat.Opponent), Is.GreaterThan(0), "플레이어 3전에는 아이템이 쓰여야 한다");
+            StringAssert.StartsWith("test,10,", summary.ToCsv());
+        }
+
+        [Test]
+        public void Simulator_SameSeed_SameResult()
+        {
+            SimulationSummary a = MatchSimulator.RunMany("a", MatchConfig.For(OpponentId.Player2), new AIPersonality(0.35, 0.6, 0.1), AIPersonality.Default(OpponentId.Player2), 5, 5, 60);
+            SimulationSummary b = MatchSimulator.RunMany("a", MatchConfig.For(OpponentId.Player2), new AIPersonality(0.35, 0.6, 0.1), AIPersonality.Default(OpponentId.Player2), 5, 5, 60);
+
+            Assert.That(b.ToCsv(), Is.EqualTo(a.ToCsv()));
+        }
+
         private static int CountRaises(AIPersonality personality)
         {
             var deckRandom = new GameRandom(99);

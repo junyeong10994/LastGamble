@@ -32,6 +32,7 @@ namespace LastGamble.EditorTools
         public Material Robe;
         public Material Void;
         public Material EyeGlow;
+        public Material Smoke;
         public CardArt CardArt;
     }
 
@@ -88,9 +89,29 @@ namespace LastGamble.EditorTools
                 EyeGlow = Unlit("LG_EyeGlow", new Color(0.95f, 0.1f, 0.05f)),
             };
 
+            art.Smoke = SmokeMaterial(BuildUtil.SaveTexture(PixelArt.CreateSmoke(), TexturesDir + "/Smoke.png", TextureWrapMode.Clamp, true));
             art.CardArt = BuildCardArt();
             AssetDatabase.SaveAssets();
             return art;
+        }
+
+        /// <summary>반투명 연기 파티클 머티리얼 (URP Particles/Unlit, 알파 블렌딩).</summary>
+        private static Material SmokeMaterial(Texture2D texture)
+        {
+            Shader shader = Shader.Find("Universal Render Pipeline/Particles/Unlit") ?? throw new InvalidOperationException("URP Particles/Unlit 셰이더를 찾을 수 없다.");
+            Material material = BuildUtil.GetOrCreateMaterial(MaterialsDir + "/LG_Smoke.mat", shader);
+            material.SetTexture("_BaseMap", texture);
+            material.SetColor("_BaseColor", new Color(0.7f, 0.68f, 0.66f, 0.6f));
+            material.SetFloat("_Surface", 1f);
+            material.SetFloat("_Blend", 0f);
+            material.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            material.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            material.SetFloat("_ZWrite", 0f);
+            material.SetOverrideTag("RenderType", "Transparent");
+            material.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            material.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+            EditorUtility.SetDirty(material);
+            return material;
         }
 
         private static CardArt BuildCardArt()

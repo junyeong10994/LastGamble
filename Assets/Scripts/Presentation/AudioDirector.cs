@@ -1,0 +1,197 @@
+using LastGamble.Core;
+using UnityEngine;
+
+namespace LastGamble.Presentation
+{
+    /// <summary>
+    /// 소리 연출 (CLAUDE.md 6-5, 11-2): 앰비언트 드론, 카드·촛불 효과음, 심장 소리, 멀리서 들리는 심전도 "삐-" 소리, 사신 대사 효과음.
+    /// 심전도 소리는 평소 느리고 희미하다가 주인공 촛불이 줄수록 빨라지고 커진다 (현실의 혼수상태를 소리로만 암시).
+    /// </summary>
+    public sealed class AudioDirector : MonoBehaviour
+    {
+        [SerializeField, Range(0f, 1f)] private float masterVolume = 0.85f;
+        [Tooltip("심전도 소리 사용 (타이틀 화면에서는 끈다)")]
+        [SerializeField] private bool ecgEnabled = true;
+        [Tooltip("앰비언트 드론 기본 음량")]
+        [SerializeField, Range(0f, 1f)] private float droneVolume = 0.22f;
+
+        private AudioSource _ambient;
+        private AudioSource _ecg;
+        private AudioSource _heart;
+        private AudioSource _sfx;
+        private AudioSource _voice;
+        private AudioClip _card;
+        private AudioClip _flip;
+        private AudioClip _candle;
+        private AudioClip _extinguish;
+        private AudioClip _relight;
+        private AudioClip _ecgBeep;
+        private AudioClip _heartbeat;
+        private AudioClip _lighter;
+        private AudioClip _cigarette;
+        private AudioClip _bacchus;
+        private AudioClip[] _voices;
+
+        private int _playerCandles = 5;
+        private float _nextEcg;
+        private float _nextHeart;
+        private bool _hospital;
+        private int _intensity;
+
+        private void Awake()
+        {
+            _ambient = CreateSource("Ambient", true);
+            _ecg = CreateSource("Ecg", false);
+            _heart = CreateSource("Heart", false);
+            _sfx = CreateSource("Sfx", false);
+            _voice = CreateSource("Voice", false);
+
+            _ambient.clip = ProceduralAudio.Drone(7);
+            _card = ProceduralAudio.NoiseBurst("Card", 11, 0.08f, 60f, 0.55f, 0.35f);
+            _flip = ProceduralAudio.NoiseBurst("Flip", 12, 0.12f, 35f, 0.35f, 0.4f);
+            _candle = ProceduralAudio.Thump("Candle", 420f, 260f, 0.12f, 0.25f);
+            _extinguish = ProceduralAudio.NoiseBurst("Extinguish", 13, 0.45f, 7f, 0.12f, 0.45f);
+            _relight = ProceduralAudio.NoiseBurst("Relight", 14, 0.3f, 9f, 0.25f, 0.3f);
+            _ecgBeep = ProceduralAudio.Tone("EcgBeep", 980f, 0.14f, 0.008f, 0.04f, 0.5f);
+            _heartbeat = ProceduralAudio.Heartbeat();
+            _lighter = ProceduralAudio.NoiseBurst("Lighter", 15, 0.18f, 25f, 0.7f, 0.45f);
+            _cigarette = ProceduralAudio.NoiseBurst("Cigarette", 16, 0.9f, 3f, 0.08f, 0.35f);
+            _bacchus = ProceduralAudio.Thump("Bacchus", 900f, 300f, 0.2f, 0.4f);
+            _voices = new[] { ProceduralAudio.DealerVoice(1), ProceduralAudio.DealerVoice(2), ProceduralAudio.DealerVoice(3) };
+
+            _ambient.volume = droneVolume * masterVolume;
+            _ambient.Play();
+            _nextEcg = Time.time + 1.5f;
+        }
+
+        // ------------------------------------------------------------------ 상태
+
+        /// <summary>주인공이 가진 촛불 수 (심장·심전도 소리의 빠르기와 크기).</summary>
+        public void SetPlayerCandles(int count)
+        {
+            _playerCandles = Mathf.Max(0, count);
+        }
+
+        /// <summary>상대가 바뀔수록 드론이 커지고 낮아진다 (0 = 플레이어 2 … 3 = 사신).</summary>
+        public void SetIntensity(int level)
+        {
+            _intensity = Mathf.Clamp(level, 0, 3);
+            _ambient.volume = (droneVolume + 0.05f * _intensity) * masterVolume;
+            _ambient.pitch = 1f - 0.04f * _intensity;
+        }
+
+        /// <summary>엔딩: 테이블의 소리가 멎고 병원 심전도 소리만 일정하게 들린다.</summary>
+        public void EnterHospital()
+        {
+            _hospital = true;
+            _ambient.Stop();
+            _heart.Stop();
+            _nextEcg = Time.time + 0.5f;
+        }
+
+        public void StopAll()
+        {
+            _hospital = false;
+            ecgEnabled = false;
+            _ambient.Stop();
+            _heart.Stop();
+            _ecg.Stop();
+        }
+
+        // ------------------------------------------------------------------ 효과음
+
+        public void PlayCard()
+        {
+            PlaySfx(_card, 1f, 0.15f);
+        }
+
+        public void PlayFlip()
+        {
+            PlaySfx(_flip, 1f, 0.1f);
+        }
+
+        public void PlayCandle()
+        {
+            PlaySfx(_candle, 0.8f, 0.15f);
+        }
+
+        public void PlayExtinguish()
+        {
+            PlaySfx(_extinguish, 1f, 0.08f);
+        }
+
+        public void PlayRelight()
+        {
+            PlaySfx(_relight, 0.7f, 0.1f);
+        }
+
+        public void PlayItem(ItemType item)
+        {
+            switch (item)
+            {
+                case ItemType.Lighter:
+                    PlaySfx(_lighter, 1f, 0.05f);
+                    break;
+                case ItemType.Cigarette:
+                    PlaySfx(_lighter, 0.8f, 0.05f);
+                    PlaySfx(_cigarette, 0.7f, 0.05f);
+                    break;
+                default:
+                    PlaySfx(_bacchus, 1f, 0.05f);
+                    break;
+            }
+        }
+
+        /// <summary>사신 대사: 낮게 왜곡된 짧은 소리.</summary>
+        public void PlayDealerVoice()
+        {
+            _voice.pitch = Random.Range(0.85f, 1.05f);
+            _voice.PlayOneShot(_voices[Random.Range(0, _voices.Length)], 0.8f * masterVolume);
+        }
+
+        // ------------------------------------------------------------------ 주기적인 소리
+
+        private void Update()
+        {
+            float now = Time.time;
+            float danger = 1f - Mathf.Clamp01((_playerCandles - 1) / 4f); // 5개 이상 0 → 1개 이하 1
+
+            if (ecgEnabled && now >= _nextEcg)
+            {
+                float volume = _hospital ? 0.45f : Mathf.Lerp(0.05f, 0.24f, danger);
+                _ecg.PlayOneShot(_ecgBeep, volume * masterVolume);
+                _nextEcg = now + (_hospital ? 1.0f : Mathf.Lerp(2.2f, 0.6f, danger));
+            }
+
+            // 심장 소리: 주인공 촛불이 1~2개일 때 (0개 = 올인일 때 가장 빠르게)
+            if (!_hospital && _playerCandles <= 2 && now >= _nextHeart)
+            {
+                float bpm = _playerCandles >= 2 ? 78f : _playerCandles == 1 ? 104f : 128f;
+                _heart.PlayOneShot(_heartbeat, (_playerCandles >= 2 ? 0.35f : 0.55f) * masterVolume);
+                _nextHeart = now + 60f / bpm;
+            }
+        }
+
+        private void PlaySfx(AudioClip clip, float volume, float pitchJitter)
+        {
+            if (clip == null)
+            {
+                return;
+            }
+
+            _sfx.pitch = 1f + Random.Range(-pitchJitter, pitchJitter);
+            _sfx.PlayOneShot(clip, volume * masterVolume);
+        }
+
+        private AudioSource CreateSource(string name, bool loop)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(transform, false);
+            var source = go.AddComponent<AudioSource>();
+            source.playOnAwake = false;
+            source.loop = loop;
+            source.spatialBlend = 0f;
+            return source;
+        }
+    }
+}

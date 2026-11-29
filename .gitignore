@@ -84,6 +84,9 @@ TestResults*.xml
 /[Aa]ssets/Unity.VisualScripting.Generated/VisualScripting.Core/Property Providers
 /[Aa]ssets/Unity.VisualScripting.Generated/VisualScripting.Core/Property Providers.meta
 
+# FPS 측정 원본 (보고서에 쓸 결과는 Docs로 옮겨서 커밋)
+/FpsLogs/
+
 # OS
 .DS_Store
 Thumbs.db

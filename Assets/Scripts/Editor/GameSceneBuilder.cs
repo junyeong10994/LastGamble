@@ -65,6 +65,7 @@ namespace LastGamble.EditorTools
             BuildCharacters(art, refs);
             BuildLayout(refs);
             BuildCamera(refs);
+            BuildEndingStage(art, refs);
             BuildUI(refs);
             BuildEventSystem();
             BuildTableView(art, refs);
@@ -301,6 +302,14 @@ namespace LastGamble.EditorTools
             Wire(layout, "playerCandles", playerCandles);
             Wire(layout, "opponentCandles", opponentCandles);
             SetFloat(layout, "candleSpacing", 0.042f);
+
+            // 아이템 자리: 주인공은 오른쪽 앞, 상대는 (주인공이 볼 때) 왼쪽 뒤 — 서로 볼 수 있다
+            WireArray(layout, "playerItems",
+                Empty("PlayerItem0", root, new Vector3(0.26f, y, -0.34f)).transform,
+                Empty("PlayerItem1", root, new Vector3(0.35f, y, -0.34f)).transform);
+            WireArray(layout, "opponentItems",
+                Empty("OpponentItem0", root, new Vector3(-0.26f, y, 0.34f)).transform,
+                Empty("OpponentItem1", root, new Vector3(-0.35f, y, 0.34f)).transform);
             refs.Layout = layout;
         }
 
@@ -318,8 +327,44 @@ namespace LastGamble.EditorTools
             camera.farClipPlane = 25f;
             go.transform.LookAt(new Vector3(0f, 0.88f, 0.3f));
             go.AddComponent<AudioListener>();
-            go.AddComponent<SeatedCameraController>();
+            var seated = go.AddComponent<SeatedCameraController>();
+            var director = go.AddComponent<CameraDirector>();
+            Wire(director, "seated", seated);
+            Wire(director, "lamp", refs.Lamp);
+            Wire(director, "lampFlicker", refs.Lamp.GetComponent<LampFlicker>());
             refs.Camera = camera;
+            refs.Director = director;
+        }
+
+        /// <summary>
+        /// 엔딩 마지막 정지 장면 (CLAUDE.md 2장): 어두운 골목 끝, 불 켜진 문으로 다시 걸어가는 주인공의 뒷모습.
+        /// 테이블에서 멀리 떨어진 곳에 두어 평소에는 안개에 가려 보이지 않는다.
+        /// </summary>
+        private static void BuildEndingStage(GameArt art, SceneRefs refs)
+        {
+            Transform stage = Empty("EndingStage", null, new Vector3(0f, 0f, 60f)).transform;
+            Prim(PrimitiveType.Plane, "Ground", stage, new Vector3(0f, 0f, 2f), new Vector3(0.4f, 1f, 1.4f), art.Floor);
+            Prim(PrimitiveType.Cube, "WallL", stage, new Vector3(-1.5f, 1.5f, 2f), new Vector3(0.1f, 3f, 14f), art.DarkWood);
+            Prim(PrimitiveType.Cube, "WallR", stage, new Vector3(1.5f, 1.5f, 2f), new Vector3(0.1f, 3f, 14f), art.DarkWood);
+            Prim(PrimitiveType.Cube, "BackL", stage, new Vector3(-0.95f, 1.5f, 5.5f), new Vector3(1.1f, 3f, 0.1f), art.DarkWood);
+            Prim(PrimitiveType.Cube, "BackR", stage, new Vector3(0.95f, 1.5f, 5.5f), new Vector3(1.1f, 3f, 0.1f), art.DarkWood);
+            Prim(PrimitiveType.Cube, "BackTop", stage, new Vector3(0f, 2.65f, 5.5f), new Vector3(0.8f, 0.7f, 0.1f), art.DarkWood);
+            Prim(PrimitiveType.Quad, "DoorLight", stage, new Vector3(0f, 1.15f, 5.53f), new Vector3(0.8f, 2.3f, 1f), art.Bulb);
+            GameObject doorGlow = Empty("DoorGlow", stage, new Vector3(0f, 1.4f, 4.9f));
+            AddLight(doorGlow, LightType.Point, new Color(1f, 0.72f, 0.45f), 2.2f, 6f, LightShadows.Soft);
+
+            // 걸어가는 뒷모습 (카메라 반대쪽을 본다)
+            Transform figure = Empty("Protagonist", stage, new Vector3(0.1f, 0f, 2.6f)).transform;
+            Limb("LegL", figure, new Vector3(-0.09f, 0.9f, 0f), new Vector3(-0.1f, 0.05f, 0.2f), 0.13f, art.Suit);
+            Limb("LegR", figure, new Vector3(0.09f, 0.9f, 0f), new Vector3(0.1f, 0.05f, -0.18f), 0.13f, art.Suit);
+            Prim(PrimitiveType.Capsule, "Torso", figure, new Vector3(0f, 1.2f, 0f), new Vector3(0.42f, 0.34f, 0.26f), art.Suit);
+            Prim(PrimitiveType.Sphere, "Head", figure, new Vector3(0f, 1.68f, 0f), new Vector3(0.2f, 0.24f, 0.22f), art.Hair);
+            Limb("ArmL", figure, new Vector3(-0.22f, 1.45f, 0f), new Vector3(-0.26f, 0.95f, -0.08f), 0.09f, art.Suit);
+            Limb("ArmR", figure, new Vector3(0.22f, 1.45f, 0f), new Vector3(0.25f, 0.95f, 0.1f), 0.09f, art.Suit);
+
+            Transform anchor = Empty("EndingCamera", stage, new Vector3(0f, 1.45f, -1.3f)).transform;
+            anchor.LookAt(stage.position + new Vector3(0f, 1.25f, 4f));
+            refs.EndingAnchor = anchor;
         }
 
         // ------------------------------------------------------------------ UI
@@ -338,6 +383,21 @@ namespace LastGamble.EditorTools
             Transform ui = canvasGo.transform;
             refs.Canvas = canvas;
 
+            // 로파이 렌더링 (CLAUDE.md 6-1): 게임 카메라의 저해상도 화면을 UI 맨 뒤에 전체 화면으로 깐다
+            RectTransform lowResRect = Stretch("LowResView", ui);
+            var lowResImage = lowResRect.gameObject.AddComponent<RawImage>();
+            lowResImage.raycastTarget = false;
+            lowResImage.enabled = false;
+            GameObject screenCameraGo = Empty("ScreenCamera", null, Vector3.zero);
+            var screenCamera = screenCameraGo.AddComponent<Camera>();
+            screenCamera.clearFlags = CameraClearFlags.SolidColor;
+            screenCamera.backgroundColor = Color.black;
+            screenCamera.cullingMask = 1 << LayerMask.NameToLayer("UI"); // 월드는 비추지 않는다 (캡처 시 UI만 그림)
+            screenCamera.depth = -10f;
+            var lowRes = refs.Camera.gameObject.AddComponent<LowResCamera>();
+            Wire(lowRes, "output", lowResImage);
+            Wire(lowRes, "outputCamera", screenCamera);
+
             // HUD
             RectTransform hudRect = Stretch("HUD", ui);
             var hud = hudRect.gameObject.AddComponent<HUD>();
@@ -349,6 +409,7 @@ namespace LastGamble.EditorTools
             // 행동 기록과 판정 결과는 상대 얼굴·테이블을 가리지 않도록 비어 있는 왼쪽 어둠에 둔다
             Wire(hud, "actionText", Label("Action", hudRect, string.Empty, 30, TextAnchor.UpperLeft, TextColor, new Vector2(0f, 0.5f), new Vector2(40f, 340f), new Vector2(620f, 44f)));
             Wire(hud, "resultText", Label("Result", hudRect, string.Empty, 30, TextAnchor.UpperLeft, AccentColor, new Vector2(0f, 0.5f), new Vector2(40f, 190f), new Vector2(620f, 200f)));
+            Wire(hud, "noteText", Label("Note", hudRect, string.Empty, 24, TextAnchor.UpperLeft, new Color(0.95f, 0.6f, 0.45f), new Vector2(0f, 0.5f), new Vector2(40f, -20f), new Vector2(620f, 120f)));
             refs.Hud = hud;
 
             // 베팅 버튼
@@ -367,6 +428,12 @@ namespace LastGamble.EditorTools
             Wire(betting, "raiseLabel", raiseLabel);
             Wire(betting, "foldLabel", foldLabel);
             Wire(betting, "promptText", prompt);
+
+            // 아이템 버튼 (오른쪽 아래, 최대 2개)
+            Button item0 = Button("Item0", bettingRoot, "아이템", new Vector2(1f, 0f), new Vector2(-36f, 120f), new Vector2(300f, 74f), out Text item0Label, 26);
+            Button item1 = Button("Item1", bettingRoot, "아이템", new Vector2(1f, 0f), new Vector2(-36f, 34f), new Vector2(300f, 74f), out Text item1Label, 26);
+            WireArray(betting, "itemButtons", item0, item1);
+            WireArray(betting, "itemLabels", item0Label, item1Label);
             refs.Betting = betting;
 
             // 화면 페이드 (항상 맨 위)
@@ -393,9 +460,73 @@ namespace LastGamble.EditorTools
 
             // 로비·게임오버·엔딩 안내 패널 (엔딩의 흰 화면 위에도 보이도록 페이드보다 위)
             refs.Choice = BuildChoicePanel(ui);
+            refs.Profiles = BuildProfileUI(ui);
 
             // ESC 일시정지 메뉴 (맨 위)
             BuildPauseMenu(ui);
+            SetLayerRecursively(canvasGo, LayerMask.NameToLayer("UI"));
+        }
+
+        private static ProfileUI BuildProfileUI(Transform ui)
+        {
+            RectTransform host = Stretch("ProfileUI", ui);
+            var profileUI = host.gameObject.AddComponent<ProfileUI>();
+            Image dim = StretchPanel("Root", host, new Color(0.02f, 0.015f, 0.015f, 0.92f));
+            Label("Title", dim.transform, "캐릭터 소개", 44, TextAnchor.MiddleCenter, AccentColor, new Vector2(0.5f, 0.5f), new Vector2(0f, 420f), new Vector2(1000f, 70f));
+            var buttons = new Object[5];
+            var labels = new Object[5];
+            for (int i = 0; i < 5; i++)
+            {
+                buttons[i] = Button("Entry" + i, dim.transform, "???", new Vector2(0.5f, 0.5f), new Vector2(-600f, 230f - i * 100f), new Vector2(380f, 80f), out Text label, 28);
+                labels[i] = label;
+            }
+
+            Text name = Label("Name", dim.transform, string.Empty, 38, TextAnchor.UpperLeft, AccentColor, new Vector2(0.5f, 0.5f), new Vector2(170f, 250f), new Vector2(1000f, 60f));
+            Text story = Label("Story", dim.transform, string.Empty, 30, TextAnchor.UpperLeft, TextColor, new Vector2(0.5f, 0.5f), new Vector2(170f, 20f), new Vector2(1000f, 380f));
+            story.lineSpacing = 1.25f;
+            Button close = Button("Close", dim.transform, "돌아가기", new Vector2(0.5f, 0.5f), new Vector2(0f, -400f), new Vector2(320f, 76f), out Text closeLabel, 30);
+            Wire(profileUI, "root", dim.gameObject);
+            WireArray(profileUI, "entryButtons", buttons);
+            WireArray(profileUI, "entryLabels", labels);
+            Wire(profileUI, "nameText", name);
+            Wire(profileUI, "storyText", story);
+            Wire(profileUI, "closeButton", close);
+            Wire(profileUI, "closeLabel", closeLabel);
+            dim.gameObject.SetActive(false);
+            return profileUI;
+        }
+
+        /// <summary>캐릭터 소개 에셋 (CLAUDE.md 3장 초안). 이미 있으면 사용자가 고친 문구를 그대로 둔다.</summary>
+        private static Object[] BuildProfiles()
+        {
+            const string directory = "Assets/Data/Characters";
+            EnsureFolder(directory);
+            var drafts = new[]
+            {
+                (CharacterId.Protagonist, "주인공", 33, "회사원", "지인이 \"나도 이걸로 돈 많이 벌었다\"며 권한 도박에 손을 댔다. 점점 빠져들어 가족의 돈과 지인의 돈까지 끌어다 썼고, 결국 모든 것을 잃었다.", ProfileUnlock.AfterEnding),
+                (CharacterId.Player2, "플레이어 2", 47, "가정주부", "생활이 힘들던 중, 지인이 큰돈을 벌었다는 소식에 비결을 묻다가 도박에 빠졌다. 생활비와 여러 대출까지 끌어다 썼고, 남편에게 이혼을 당한 뒤에도 도박을 멈추지 못해 모든 것을 잃었다.", ProfileUnlock.DefeatInMatch),
+                (CharacterId.Player3, "플레이어 3", 28, "건달", "주변 건달들과 여러 사람에게 큰 빚을 지고, 사기로 얻은 돈까지 도박에 쏟아부었다가 모두 잃었다.", ProfileUnlock.DefeatInMatch),
+                (CharacterId.Player4, "플레이어 4", 62, "사업가", "도박으로 빚이 쌓이는 와중에도 도박에 빠져 사업을 소홀히 했고, 결국 사업까지 무너졌다.", ProfileUnlock.DefeatInMatch),
+                (CharacterId.Reaper, "사신", 0, string.Empty, "삶과 죽음 사이에서 게임을 관리하는 존재.", ProfileUnlock.DefeatInMatch),
+            };
+
+            var profiles = new Object[drafts.Length];
+            for (int i = 0; i < drafts.Length; i++)
+            {
+                var draft = drafts[i];
+                string path = directory + "/Profile_" + draft.Item1 + ".asset";
+                var profile = AssetDatabase.LoadAssetAtPath<CharacterProfile>(path);
+                if (profile == null)
+                {
+                    profile = ScriptableObject.CreateInstance<CharacterProfile>();
+                    profile.Initialize(draft.Item1, draft.Item2, draft.Item3, draft.Item4, draft.Item5, draft.Item6);
+                    AssetDatabase.CreateAsset(profile, path);
+                }
+
+                profiles[i] = profile;
+            }
+
+            return profiles;
         }
 
         private static void BuildPauseMenu(Transform ui)
@@ -411,6 +542,7 @@ namespace LastGamble.EditorTools
             Wire(menu, "resumeButton", resume);
             Wire(menu, "titleButton", title);
             Wire(menu, "quitButton", quit);
+            dim.gameObject.SetActive(false);
         }
 
         internal static ChoicePanel BuildChoicePanel(Transform ui)
@@ -435,6 +567,7 @@ namespace LastGamble.EditorTools
             Wire(panel, "bodyText", body);
             WireArray(panel, "buttons", buttons);
             WireArray(panel, "labels", labels);
+            dim.gameObject.SetActive(false);
             return panel;
         }
 
@@ -448,13 +581,18 @@ namespace LastGamble.EditorTools
 
         private static void BuildTableView(GameArt art, SceneRefs refs)
         {
+            refs.Audio = Empty("Audio", null, Vector3.zero).AddComponent<AudioDirector>();
             var tableView = refs.Layout.gameObject.AddComponent<TableView>();
+            Wire(tableView, "audioDirector", refs.Audio);
             Wire(tableView, "layout", refs.Layout);
             Wire(tableView, "cardArt", art.CardArt);
             Wire(tableView, "cardFaceMaterial", art.CardFace);
             Wire(tableView, "cardEdgeMaterial", art.CardEdge);
             Wire(tableView, "waxMaterial", art.Wax);
             Wire(tableView, "flameMaterial", art.Flame);
+            Wire(tableView, "litMaterial", art.Lit);
+            Wire(tableView, "smokeMaterial", art.Smoke);
+            Wire(tableView, "lamp", refs.Lamp.GetComponent<LampFlicker>());
             Wire(tableView, "playerGlow", refs.PlayerGlow);
             Wire(tableView, "opponentGlow", refs.OpponentGlow);
             Wire(tableView, "potGlow", refs.PotGlow);
@@ -464,6 +602,7 @@ namespace LastGamble.EditorTools
         private static void BuildSystems(SceneRefs refs)
         {
             GameObject systems = Empty("GameSystems", null, Vector3.zero);
+            systems.AddComponent<LastGamble.Tools.FpsLogger>();
 
             var match = systems.AddComponent<MatchController>();
             Wire(match, "table", refs.Table);
@@ -472,6 +611,7 @@ namespace LastGamble.EditorTools
             Wire(match, "opponentView", refs.Opponent);
             Wire(match, "dealer", refs.Dealer);
             Wire(match, "dealerLines", LoadText(StoryDir + "/DealerLines.txt"));
+            Wire(match, "audioDirector", refs.Audio);
             refs.Match = match;
 
             var flow = systems.AddComponent<GameFlowManager>();
@@ -481,9 +621,14 @@ namespace LastGamble.EditorTools
             Wire(flow, "subtitle", refs.Subtitle);
             Wire(flow, "fader", refs.Fader);
             Wire(flow, "choicePanel", refs.Choice);
+            Wire(flow, "profileUI", refs.Profiles);
+            WireArray(flow, "profiles", BuildProfiles());
+            Wire(flow, "cameraDirector", refs.Director);
+            Wire(flow, "endingAnchor", refs.EndingAnchor);
             Wire(flow, "introText", LoadText(StoryDir + "/Intro.txt"));
             Wire(flow, "endingText", LoadText(StoryDir + "/Ending.txt"));
             WireArray(flow, "aiProfiles", BuildAIProfiles());
+            Wire(flow, "itemConfig", GetOrCreateAsset<ItemConfigAsset>("Assets/Data/ItemConfig.asset"));
             refs.Flow = flow;
         }
 
@@ -536,13 +681,17 @@ namespace LastGamble.EditorTools
             public Transform DeckAnchor;
             public TableLayout Layout;
             public Camera Camera;
+            public CameraDirector Director;
+            public Transform EndingAnchor;
             public Canvas Canvas;
             public HUD Hud;
             public SubtitleUI Subtitle;
             public BettingUI Betting;
             public ScreenFader Fader;
             public ChoicePanel Choice;
+            public ProfileUI Profiles;
             public TableView Table;
+            public AudioDirector Audio;
             public MatchController Match;
             public GameFlowManager Flow;
         }

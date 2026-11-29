@@ -2,13 +2,14 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using LastGamble.Core;
+using LastGamble.Game;
 using UnityEngine;
 using UnityEngine.UI;
 
 namespace LastGamble.UI
 {
     /// <summary>
-    /// 베팅 버튼: 체크/콜, 레이즈, 포기. 가능한 행동만 활성화한다 (CLAUDE.md 6-4).
+    /// 베팅 버튼(체크/콜, 레이즈, 포기)과 아이템 버튼(최대 2개). 가능한 것만 활성화한다 (CLAUDE.md 6-4, 4-8).
     /// </summary>
     public sealed class BettingUI : MonoBehaviour
     {
@@ -20,24 +21,33 @@ namespace LastGamble.UI
         [SerializeField] private Text raiseLabel;
         [SerializeField] private Text foldLabel;
         [SerializeField] private Text promptText;
+        [SerializeField] private Button[] itemButtons;
+        [SerializeField] private Text[] itemLabels;
 
-        private BetAction? _chosen;
+        private readonly ItemType[] _itemForButton = new ItemType[2];
+        private TurnChoice? _chosen;
         private bool _listening;
 
         /// <summary>버튼을 눌렀을 때 (화면에 떠 있을 때만).</summary>
-        public event Action<BetAction> ActionChosen;
+        public event Action<TurnChoice> Chosen;
 
         public bool IsShown => panel != null && panel.activeSelf;
 
         private void Awake()
         {
-            checkCallButton.onClick.AddListener(() => Choose(BetAction.CheckCall));
-            raiseButton.onClick.AddListener(() => Choose(BetAction.Raise));
-            foldButton.onClick.AddListener(() => Choose(BetAction.Fold));
+            checkCallButton.onClick.AddListener(() => Choose(TurnChoice.Bet(BetAction.CheckCall)));
+            raiseButton.onClick.AddListener(() => Choose(TurnChoice.Bet(BetAction.Raise)));
+            foldButton.onClick.AddListener(() => Choose(TurnChoice.Bet(BetAction.Fold)));
+            for (int i = 0; i < itemButtons.Length; i++)
+            {
+                int index = i;
+                itemButtons[i].onClick.AddListener(() => Choose(TurnChoice.Use(_itemForButton[index])));
+            }
+
             Hide();
         }
 
-        public void Show(IReadOnlyList<BetAction> legal, bool facingRaise, string prompt)
+        public void Show(IReadOnlyList<BetAction> legal, bool facingRaise, string prompt, IReadOnlyList<ItemType> heldItems = null, IReadOnlyList<ItemType> usableItems = null)
         {
             panel.SetActive(true);
             checkCallLabel.text = facingRaise ? "콜 (+1)" : "체크";
@@ -50,6 +60,21 @@ namespace LastGamble.UI
             {
                 promptText.text = prompt ?? string.Empty;
             }
+
+            for (int i = 0; i < itemButtons.Length; i++)
+            {
+                bool has = heldItems != null && i < heldItems.Count;
+                itemButtons[i].gameObject.SetActive(has);
+                if (!has)
+                {
+                    continue;
+                }
+
+                ItemType item = heldItems[i];
+                _itemForButton[i] = item;
+                itemLabels[i].text = item.ToKoreanName() + "\n<size=17>" + item.Describe() + "</size>";
+                SetButton(itemButtons[i], itemLabels[i], usableItems != null && ContainsItem(usableItems, item));
+            }
         }
 
         public void Hide()
@@ -59,15 +84,32 @@ namespace LastGamble.UI
                 panel.SetActive(false);
             }
 
+            if (itemButtons != null)
+            {
+                foreach (Button button in itemButtons)
+                {
+                    if (button != null)
+                    {
+                        button.gameObject.SetActive(false);
+                    }
+                }
+            }
+
             _listening = false;
         }
 
         /// <summary>버튼이 눌릴 때까지 기다린다.</summary>
-        public IEnumerator WaitForChoice(IReadOnlyList<BetAction> legal, bool facingRaise, string prompt, Action<BetAction> onChosen)
+        public IEnumerator WaitForChoice(
+            IReadOnlyList<BetAction> legal,
+            bool facingRaise,
+            string prompt,
+            IReadOnlyList<ItemType> heldItems,
+            IReadOnlyList<ItemType> usableItems,
+            Action<TurnChoice> onChosen)
         {
             _chosen = null;
             _listening = true;
-            Show(legal, facingRaise, prompt);
+            Show(legal, facingRaise, prompt, heldItems, usableItems);
             while (!_chosen.HasValue)
             {
                 yield return null;
@@ -77,7 +119,7 @@ namespace LastGamble.UI
             onChosen(_chosen.Value);
         }
 
-        private void Choose(BetAction action)
+        private void Choose(TurnChoice choice)
         {
             if (!IsShown)
             {
@@ -86,10 +128,10 @@ namespace LastGamble.UI
 
             if (_listening)
             {
-                _chosen = action;
+                _chosen = choice;
             }
 
-            ActionChosen?.Invoke(action);
+            Chosen?.Invoke(choice);
         }
 
         private static void SetButton(Button button, Text label, bool enabled)
@@ -108,6 +150,19 @@ namespace LastGamble.UI
             for (int i = 0; i < list.Count; i++)
             {
                 if (list[i] == action)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private static bool ContainsItem(IReadOnlyList<ItemType> list, ItemType item)
+        {
+            for (int i = 0; i < list.Count; i++)
+            {
+                if (list[i] == item)
                 {
                     return true;
                 }

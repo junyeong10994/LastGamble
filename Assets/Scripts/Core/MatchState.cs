@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace LastGamble.Core
 {
@@ -25,8 +26,9 @@ namespace LastGamble.Core
         public const int NormalOpponentCandles = 5;
         public const int ReaperCandles = 7;
 
-        public MatchConfig(int playerStartingCandles, int opponentStartingCandles, bool communityAfterSecondBetting)
+        public MatchConfig(int playerStartingCandles, int opponentStartingCandles, bool communityAfterSecondBetting, bool itemsEnabled = false)
         {
+            ItemsEnabled = itemsEnabled;
             if (playerStartingCandles < 1)
             {
                 throw new ArgumentOutOfRangeException(nameof(playerStartingCandles), playerStartingCandles, "시작 촛불은 1개 이상이어야 한다.");
@@ -49,15 +51,19 @@ namespace LastGamble.Core
         /// <summary>사신전 특수 규칙: 공용 카드를 두 번째 베팅이 끝난 뒤에 공개한다.</summary>
         public bool CommunityAfterSecondBetting { get; }
 
-        /// <summary>상대별 기본 설정. 주인공 5개, 플레이어 2·3·4 각 5개, 사신 7개 + 특수 규칙.</summary>
+        /// <summary>아이템 사용 여부. 플레이어 2전은 규칙을 익히는 튜토리얼이라 아이템이 없다 (CLAUDE.md 4-8).</summary>
+        public bool ItemsEnabled { get; }
+
+        /// <summary>상대별 기본 설정. 주인공 5개, 플레이어 2·3·4 각 5개, 사신 7개 + 특수 규칙, 플레이어 3부터 아이템.</summary>
         public static MatchConfig For(OpponentId opponent)
         {
+            bool items = opponent != OpponentId.Player2;
             if (opponent == OpponentId.Reaper)
             {
-                return new MatchConfig(PlayerCandles, ReaperCandles, true);
+                return new MatchConfig(PlayerCandles, ReaperCandles, true, items);
             }
 
-            return new MatchConfig(PlayerCandles, NormalOpponentCandles, false);
+            return new MatchConfig(PlayerCandles, NormalOpponentCandles, false, items);
         }
     }
 
@@ -70,24 +76,40 @@ namespace LastGamble.Core
     {
         private readonly IRandom _random;
         private readonly Func<Deck> _deckFactory;
+        private readonly ItemConfig _itemConfig;
+        private readonly List<ItemGrant> _lastGrants = new List<ItemGrant>(2);
 
         public MatchState(MatchConfig config, IRandom random)
-            : this(config, random, null)
+            : this(config, random, null, null)
+        {
+        }
+
+        public MatchState(MatchConfig config, IRandom random, Func<Deck> deckFactory)
+            : this(config, random, deckFactory, null)
         {
         }
 
         /// <param name="deckFactory">판마다 쓸 덱을 만드는 함수. null이면 22장을 새로 섞는다 (테스트에서 덱을 지정할 때 사용).</param>
-        public MatchState(MatchConfig config, IRandom random, Func<Deck> deckFactory)
+        /// <param name="itemConfig">아이템 확률·보유 한도. null이면 기획서 기본값.</param>
+        public MatchState(MatchConfig config, IRandom random, Func<Deck> deckFactory, ItemConfig itemConfig)
         {
             Config = config ?? throw new ArgumentNullException(nameof(config));
             _random = random ?? throw new ArgumentNullException(nameof(random));
             _deckFactory = deckFactory ?? (() => Deck.CreateShuffled(_random));
+            _itemConfig = itemConfig ?? ItemConfig.Default;
             Candles = new CandleLedger(config.PlayerStartingCandles, config.OpponentStartingCandles);
+            Items = config.ItemsEnabled ? new ItemInventory(_itemConfig.MaxHeld) : null;
         }
 
         public MatchConfig Config { get; }
 
         public CandleLedger Candles { get; }
+
+        /// <summary>양쪽 아이템 (아이템이 없는 승부면 null).</summary>
+        public ItemInventory Items { get; }
+
+        /// <summary>마지막 판 시작 때 받은 아이템 (연출용).</summary>
+        public IReadOnlyList<ItemGrant> LastGrants => _lastGrants;
 
         /// <summary>순서 정하기 결과 (아직 안 했으면 null).</summary>
         public TurnOrderResult Order { get; private set; }
@@ -166,7 +188,18 @@ namespace LastGamble.Core
             }
 
             HandsStarted++;
-            CurrentHand = new HandState(GetFirstSeatForHand(HandsStarted), Candles, _deckFactory(), Config.CommunityAfterSecondBetting);
+            _lastGrants.Clear();
+            if (Items != null)
+            {
+                // 매 판 시작 시 각자 1개를 무작위로 받는다. 보유 한도가 차면 새로 받은 것을 버린다.
+                foreach (Seat seat in new[] { Seat.Player, Seat.Opponent })
+                {
+                    ItemType item = _itemConfig.Roll(_random);
+                    _lastGrants.Add(new ItemGrant(seat, item, Items.TryAdd(seat, item)));
+                }
+            }
+
+            CurrentHand = new HandState(GetFirstSeatForHand(HandsStarted), Candles, _deckFactory(), Config.CommunityAfterSecondBetting, Items);
             return CurrentHand;
         }
     }

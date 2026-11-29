@@ -31,7 +31,7 @@ namespace LastGamble.Tests
         [Timeout(900000)]
         public IEnumerator AutoPlay_FullGauntlet_ReachesEnding()
         {
-            GameFlowManager.Test = new GameFlowManager.TestOptions { AutoPlay = true, Seed = 20261129, Pace = 0.4f };
+            GameFlowManager.Test = new GameFlowManager.TestOptions { AutoPlay = true, Seed = 20261129, Pace = 0.4f, ViewProfilesInLobby = true };
             Time.timeScale = TimeScale;
             SceneManager.LoadScene("Game");
             yield return null;
@@ -45,6 +45,15 @@ namespace LastGamble.Tests
 
             var matches = new List<(OpponentId opponent, MatchOutcome outcome)>();
             flow.MatchFinished += (opponent, outcome) => matches.Add((opponent, outcome));
+            var flowSteps = new List<string>();
+            flow.FlowStep += step =>
+            {
+                flowSteps.Add(step);
+                if (captureDir != null)
+                {
+                    CaptureUtil.Capture(Camera.main, Path.Combine(captureDir, "flow-" + step + ".png"));
+                }
+            };
 
             // 사신전 특수 규칙: 공용 카드가 공개된 뒤에는 베팅이 없어야 한다
             var steps = new List<string>();
@@ -77,9 +86,25 @@ namespace LastGamble.Tests
                 }
 
                 string key = controller.Opponent + "-" + step;
-                if (captureDir != null && (step == "Dealt" || step == "Showdown") && captured.Add(key))
+                if (captureDir != null && (step == "Dealt" || step == "Showdown" || step == "ItemsGiven") && captured.Add(key))
                 {
                     CaptureUtil.Capture(Camera.main, Path.Combine(captureDir, "flow-" + key + ".png"));
+                }
+            };
+
+            var itemUses = new Dictionary<ItemType, int> { [ItemType.Lighter] = 0, [ItemType.Cigarette] = 0, [ItemType.Bacchus] = 0 };
+            int player2ItemUses = 0;
+            controller.ItemUsed += use =>
+            {
+                itemUses[use.Item]++;
+                if (controller.Opponent == OpponentId.Player2)
+                {
+                    player2ItemUses++;
+                }
+
+                if (captureDir != null && captured.Add("item-" + use.Item))
+                {
+                    CaptureUtil.Capture(Camera.main, Path.Combine(captureDir, "flow-item-" + use.Item + ".png"));
                 }
             };
 
@@ -96,6 +121,7 @@ namespace LastGamble.Tests
             float start = Time.realtimeSinceStartup;
             GameFlowState lastState = flow.State;
             float stateEnteredAt = Time.time;
+            bool sawProfiles = false;
             while (!flow.IsFinished)
             {
                 Assert.That(Time.realtimeSinceStartup - start, Is.LessThan(TimeoutSeconds), "연전이 제한 시간 안에 끝나지 않았다");
@@ -105,7 +131,12 @@ namespace LastGamble.Tests
                     stateEnteredAt = Time.time;
                 }
 
-                bool panelState = lastState == GameFlowState.Lobby || lastState == GameFlowState.GameOver || lastState == GameFlowState.Ending;
+                if (lastState == GameFlowState.Profiles)
+                {
+                    sawProfiles = true;
+                }
+
+                bool panelState = lastState == GameFlowState.Lobby || lastState == GameFlowState.GameOver || lastState == GameFlowState.Ending || lastState == GameFlowState.Profiles;
                 if (captureDir != null && panelState && Time.time - stateEnteredAt > 1.2f && captured.Add("state-" + lastState))
                 {
                     CaptureUtil.Capture(Camera.main, Path.Combine(captureDir, "flow-" + lastState + ".png"));
@@ -128,6 +159,10 @@ namespace LastGamble.Tests
             Assert.That(matches[matches.Count - 1].outcome, Is.EqualTo(MatchOutcome.PlayerWon));
             Assert.That(flow.Defeated, Is.EqualTo(GameFlowManager.Gauntlet));
             Assert.That(reaperHandsWithCommunity, Is.GreaterThan(0), "사신전 규칙을 확인할 판이 없었다");
+            Assert.That(player2ItemUses, Is.EqualTo(0), "플레이어 2전(튜토리얼)에는 아이템이 없어야 한다");
+            Assert.That(sawProfiles, Is.True, "로비에서 캐릭터 소개를 열지 못했다");
+            Assert.That(flowSteps, Is.EqualTo(new[] { "IntroAwake", "EndingStill" }), "인트로·엔딩 연출 단계");
+            Assert.That(itemUses[ItemType.Lighter] + itemUses[ItemType.Cigarette] + itemUses[ItemType.Bacchus], Is.GreaterThan(0), "아이템이 한 번도 쓰이지 않았다");
 
             int losses = 0;
             foreach (var match in matches)
@@ -139,7 +174,9 @@ namespace LastGamble.Tests
             }
 
             Debug.Log("[Test] 연전 완료: 승부 " + matches.Count + "번(패배 " + losses + "), 판 " + hands + "개, 사신전 공용 카드 공개 판 " + reaperHandsWithCommunity
-                + ", 일반전 공개 뒤 베팅 판 " + normalHandsWithBetAfterCommunity + ", 실제 소요 " + (Time.realtimeSinceStartup - start).ToString("F1") + "초");
+                + ", 일반전 공개 뒤 베팅 판 " + normalHandsWithBetAfterCommunity
+                + ", 아이템 사용 라이터 " + itemUses[ItemType.Lighter] + " 담배 " + itemUses[ItemType.Cigarette] + " 박카스 " + itemUses[ItemType.Bacchus]
+                + ", 실제 소요 " + (Time.realtimeSinceStartup - start).ToString("F1") + "초");
         }
     }
 }

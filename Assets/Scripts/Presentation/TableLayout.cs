@@ -18,6 +18,8 @@ namespace LastGamble.Presentation
         [SerializeField] private Transform opponentDraw;
         [SerializeField] private Transform playerCandles;
         [SerializeField] private Transform opponentCandles;
+        [SerializeField] private Transform[] playerItems = new Transform[2];
+        [SerializeField] private Transform[] opponentItems = new Transform[2];
         [SerializeField] private float candleSpacing = 0.05f;
         [SerializeField] private float potSpacing = 0.045f;
         [SerializeField] private int potColumns = 4;
@@ -38,6 +40,24 @@ namespace LastGamble.Presentation
         public Transform GetDrawSlot(Seat seat)
         {
             return seat == Seat.Player ? playerDraw : opponentDraw;
+        }
+
+        /// <summary>아이템을 놓는 자리 (자리마다 2칸). 칸이 없으면 마지막 칸 옆으로 늘어놓는다.</summary>
+        public Vector3 GetItemPosition(Seat seat, int index)
+        {
+            Transform[] slots = seat == Seat.Player ? playerItems : opponentItems;
+            if (slots == null || slots.Length == 0 || slots[0] == null)
+            {
+                return GetCandleRow(seat).position;
+            }
+
+            if (index < slots.Length)
+            {
+                return slots[index].position;
+            }
+
+            Vector3 step = slots.Length > 1 ? slots[slots.Length - 1].position - slots[slots.Length - 2].position : Vector3.right * 0.08f;
+            return slots[slots.Length - 1].position + step * (index - slots.Length + 1);
         }
 
         public Transform GetCandleRow(Seat seat)

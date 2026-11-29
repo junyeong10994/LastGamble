@@ -94,6 +94,16 @@ namespace LastGamble.EditorTools
             return instance;
         }
 
+        /// <summary>코드로 만든 UI는 Default 레이어라서 UI 레이어로 바꿔 준다.</summary>
+        public static void SetLayerRecursively(GameObject root, int layer)
+        {
+            root.layer = layer;
+            foreach (Transform child in root.transform)
+            {
+                SetLayerRecursively(child.gameObject, layer);
+            }
+        }
+
         // ----------------------------------------------------------------- 직렬화 필드 연결
 
         public static void Wire(Object target, string property, Object value)
@@ -114,6 +124,13 @@ namespace LastGamble.EditorTools
                 prop.GetArrayElementAtIndex(i).objectReferenceValue = values[i];
             }
 
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        public static void SetBool(Object target, string property, bool value)
+        {
+            var so = new SerializedObject(target);
+            Find(so, target, property).boolValue = value;
             so.ApplyModifiedPropertiesWithoutUndo();
         }
 
@@ -268,6 +285,11 @@ namespace LastGamble.EditorTools
         /// <summary>런타임에 만든 텍스처를 PNG 에셋으로 저장하고 로파이 설정(Point, 밉맵 없음)으로 가져온다.</summary>
         public static Texture2D SaveTexture(Texture2D texture, string path, TextureWrapMode wrap)
         {
+            return SaveTexture(texture, path, wrap, false);
+        }
+
+        public static Texture2D SaveTexture(Texture2D texture, string path, TextureWrapMode wrap, bool hasAlpha)
+        {
             File.WriteAllBytes(ToFullPath(path), texture.EncodeToPNG());
             Object.DestroyImmediate(texture);
             AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate);
@@ -278,7 +300,8 @@ namespace LastGamble.EditorTools
             importer.textureCompression = TextureImporterCompression.Uncompressed;
             importer.wrapMode = wrap;
             importer.npotScale = TextureImporterNPOTScale.None;
-            importer.alphaSource = TextureImporterAlphaSource.None;
+            importer.alphaSource = hasAlpha ? TextureImporterAlphaSource.FromInput : TextureImporterAlphaSource.None;
+            importer.alphaIsTransparency = hasAlpha;
             importer.maxTextureSize = 256;
             importer.SaveAndReimport();
             return AssetDatabase.LoadAssetAtPath<Texture2D>(path);

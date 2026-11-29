@@ -22,6 +22,14 @@ namespace LastGamble.Tools
                 throw new InvalidOperationException("캡처할 카메라가 없다.");
             }
 
+            // 로파이 렌더링 중이면 플레이어가 보는 그대로(저해상도 화면 + UI)를 찍는다
+            var lowRes = camera.GetComponent<LastGamble.Presentation.LowResCamera>();
+            if (lowRes != null && lowRes.LowResEnabled && lowRes.OutputCamera != null)
+            {
+                lowRes.RenderNow(width / (float)height);
+                camera = lowRes.OutputCamera;
+            }
+
             var target = new RenderTexture(width, height, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
             RenderTexture previousTarget = camera.targetTexture;
             camera.targetTexture = target;
