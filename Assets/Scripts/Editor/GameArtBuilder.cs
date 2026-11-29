@@ -34,6 +34,14 @@ namespace LastGamble.EditorTools
         public Material EyeGlow;
         public Material Smoke;
         public CardArt CardArt;
+
+        // 포커 테이블·조명 (플레이테스트 후 교체)
+        public Material Felt;
+        public Material RailLeather;
+        public Material TableWood;
+        public Material Brass;
+        public Material LampShade;
+        public Material LampInner;
     }
 
     /// <summary>
@@ -66,7 +74,7 @@ namespace LastGamble.EditorTools
             var art = new GameArt
             {
                 Lit = Lit("LG_Lit", Color.white),
-                CardFace = Emissive("LG_CardFace", new Color(0.2f, 0.2f, 0.2f)),
+                CardFace = Emissive("LG_CardFace", new Color(0.34f, 0.33f, 0.31f)),
                 CardEdge = Lit("LG_CardEdge", new Color(0.72f, 0.68f, 0.6f)),
                 Flame = Unlit("LG_Flame", new Color(1f, 0.66f, 0.25f)),
                 Wax = Lit("LG_Wax", new Color(0.82f, 0.77f, 0.64f), 0.3f),
@@ -91,8 +99,42 @@ namespace LastGamble.EditorTools
 
             art.Smoke = SmokeMaterial(BuildUtil.SaveTexture(PixelArt.CreateSmoke(), TexturesDir + "/Smoke.png", TextureWrapMode.Clamp, true));
             art.CardArt = BuildCardArt();
+
+            Texture2D felt = BuildUtil.SaveTexture(TableModelBuilder.PaintFelt(), TexturesDir + "/Felt.png", TextureWrapMode.Clamp);
+            Texture2D leather = BuildUtil.SaveTexture(TableModelBuilder.PaintRailLeather(), TexturesDir + "/RailLeather.png", TextureWrapMode.Repeat);
+            art.Felt = Lit("LG_Felt", Color.white, 0.04f, felt);
+            art.RailLeather = Lit("LG_RailLeather", Color.white, 0.32f, leather, new Vector2(1f, 1f));
+            art.TableWood = Lit("LG_TableWood", new Color(0.42f, 0.36f, 0.33f), 0.18f, wood, new Vector2(4f, 1f));
+            art.Brass = Lit("LG_Brass", new Color(0.34f, 0.27f, 0.13f), 0.45f, null, null, 0.6f);
+            art.LampShade = Lit("LG_LampShade", new Color(0.2f, 0.18f, 0.15f), 0.4f, null, null, 0.5f);
+            art.LampInner = Unlit("LG_LampInner", new Color(0.32f, 0.24f, 0.15f));
             AssetDatabase.SaveAssets();
             return art;
+        }
+
+        /// <summary>앞뒷면을 모두 그리는 머티리얼 (얇은 천: 후드, 옷자락).</summary>
+        internal static Material DoubleSided(Material material)
+        {
+            material.SetFloat("_Cull", 0f);
+            material.doubleSidedGI = true;
+            EditorUtility.SetDirty(material);
+            return material;
+        }
+
+        /// <summary>텍스처를 입힌 Lit 머티리얼 (캐릭터 빌더용).</summary>
+        internal static Material TexturedLit(string name, Texture2D texture, float smoothness = 0.15f, Color? tint = null)
+        {
+            return Lit(name, tint ?? Color.white, smoothness, texture);
+        }
+
+        internal static Material Solid(string name, Color color, float smoothness = 0.15f, float metallic = 0f)
+        {
+            return Lit(name, color, smoothness, null, null, metallic);
+        }
+
+        internal static Material Glow(string name, Color color)
+        {
+            return Unlit(name, color);
         }
 
         /// <summary>반투명 연기 파티클 머티리얼 (URP Particles/Unlit, 알파 블렌딩).</summary>

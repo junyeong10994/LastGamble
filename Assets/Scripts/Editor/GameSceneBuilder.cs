@@ -105,44 +105,30 @@ namespace LastGamble.EditorTools
 
         // ------------------------------------------------------------------ 환경
 
+        /// <summary>조명 갓 아랫단 높이 (플레이테스트 피드백: 조명을 내려 화면 위쪽에 살짝 보이게. 이전 1.69).</summary>
+        public const float LampShadeBottomY = 1.5f;
+
         private static void BuildEnvironment(GameArt art, SceneRefs refs)
         {
             Transform environment = Empty("Environment", null, Vector3.zero).transform;
             Prim(PrimitiveType.Plane, "Floor", environment, Vector3.zero, new Vector3(2f, 1f, 2f), art.Floor);
 
-            Transform table = Empty("Table", environment, Vector3.zero).transform;
-            Prim(PrimitiveType.Cube, "Top", table, new Vector3(0f, 0.74f, 0f), new Vector3(1.34f, 0.05f, 1.04f), art.Wood);
-            Prim(PrimitiveType.Cube, "Cloth", table, new Vector3(0f, 0.7655f, 0f), new Vector3(1.22f, 0.004f, 0.92f), art.Cloth);
-            for (int sx = -1; sx <= 1; sx += 2)
-            {
-                for (int sz = -1; sz <= 1; sz += 2)
-                {
-                    Prim(PrimitiveType.Cube, "Leg", table, new Vector3(sx * 0.6f, 0.36f, sz * 0.45f), new Vector3(0.06f, 0.72f, 0.06f), art.Wood);
-                }
-            }
+            // 타원형 포커 테이블 (참고 사진 느낌, 더 어둡고 칙칙하게)
+            TableModelBuilder.Build(environment, art, TableSurfaceY);
 
-            // 테이블 위 조명 하나 (CLAUDE.md 6-2)
-            Transform lamp = Empty("Lamp", environment, new Vector3(0f, 1.72f, 0f)).transform;
-            Prim(PrimitiveType.Cylinder, "Cord", lamp, new Vector3(0f, 0.62f, 0f), new Vector3(0.01f, 0.6f, 0.01f), art.Metal);
-            Prim(PrimitiveType.Cylinder, "ShadeTop", lamp, new Vector3(0f, 0.06f, 0f), new Vector3(0.14f, 0.04f, 0.14f), art.Metal);
-            Prim(PrimitiveType.Cylinder, "Shade", lamp, new Vector3(0f, 0.01f, 0f), new Vector3(0.36f, 0.025f, 0.36f), art.Metal);
-            Prim(PrimitiveType.Sphere, "Bulb", lamp, new Vector3(0f, -0.03f, 0f), new Vector3(0.07f, 0.07f, 0.07f), art.Bulb);
-            GameObject spot = Empty("SpotLight", lamp, new Vector3(0f, -0.05f, 0f), new Vector3(90f, 0f, 0f));
-            Light spotLight = AddLight(spot, LightType.Spot, new Color(1f, 0.82f, 0.62f), 2.6f, 3.5f, LightShadows.Soft);
-            spotLight.spotAngle = 82f;
-            spotLight.innerSpotAngle = 46f;
-            spotLight.shadowStrength = 0.85f;
-            spot.AddComponent<LampFlicker>();
+            // 테이블 위에 낮게 매달린 조명 하나 (CLAUDE.md 6-2)
+            Light spotLight = TableModelBuilder.BuildLamp(environment, art, new Vector3(0f, 0f, 0.02f), LampShadeBottomY, out GameObject _);
+            spotLight.gameObject.AddComponent<LampFlicker>();
             refs.Lamp = spotLight;
 
             // 테이블에서 튀어 오르는 아주 약한 빛 (인물 윤곽이 겨우 보이는 정도)
-            GameObject bounce = Empty("BounceLight", environment, new Vector3(0f, 1.25f, 0.1f));
-            AddLight(bounce, LightType.Point, new Color(1f, 0.85f, 0.7f), 0.35f, 2.6f, LightShadows.None);
+            GameObject bounce = Empty("BounceLight", environment, new Vector3(0f, 1.2f, 0.15f));
+            AddLight(bounce, LightType.Point, new Color(1f, 0.85f, 0.7f), 0.38f, 2.6f, LightShadows.None);
 
             // 촛불 불빛: 자리별로 하나씩 두고 촛불 수에 따라 밝기를 바꾼다 (아래에서 얼굴을 비춘다)
-            refs.PlayerGlow = Glow("PlayerCandleGlow", environment, new Vector3(-0.33f, 0.95f, -0.24f), 1.0f);
-            refs.OpponentGlow = Glow("OpponentCandleGlow", environment, new Vector3(0.3f, 0.98f, 0.3f), 1.4f);
-            refs.PotGlow = Glow("PotCandleGlow", environment, new Vector3(-0.22f, 0.92f, 0.02f), 0.8f);
+            refs.PlayerGlow = Glow("PlayerCandleGlow", environment, new Vector3(-0.44f, 0.95f, -0.38f), 1.0f);
+            refs.OpponentGlow = Glow("OpponentCandleGlow", environment, new Vector3(0.44f, 0.98f, 0.4f), 1.4f);
+            refs.PotGlow = Glow("PotCandleGlow", environment, new Vector3(-0.24f, 0.92f, 0f), 0.8f);
         }
 
         private static Light Glow(string name, Transform parent, Vector3 position, float range)
@@ -158,7 +144,7 @@ namespace LastGamble.EditorTools
             Transform characters = Empty("Characters", null, Vector3.zero).transform;
 
             // 맞은편 자리 (로컬 +z가 주인공 쪽)
-            Transform seat = Empty("OpponentSeat", characters, new Vector3(0f, 0f, 0.98f), new Vector3(0f, 180f, 0f)).transform;
+            Transform seat = Empty("OpponentSeat", characters, new Vector3(0f, 0f, OpponentSeatZ), new Vector3(0f, 180f, 0f)).transform;
             BuildChair(seat, art);
             var view = seat.gameObject.AddComponent<OpponentView>();
             GameObject player2 = InstantiateOverride("Opponent_Player2", seat) ?? BuildPerson("Player2", seat, art, art.Cardigan, art.Skin, art.Hair, PersonStyle.Bun);
@@ -174,18 +160,28 @@ namespace LastGamble.EditorTools
             reaper.SetActive(false);
             refs.Opponent = view;
 
-            // 테이블 옆에 서 있는 사신 (딜러)
-            Vector3 dealerPosition = new Vector3(1.0f, 0f, 0.5f);
-            Vector3 toTable = -dealerPosition;
+            // 테이블 왼쪽에 서 있는 사신 (딜러). 플레이테스트 피드백: 화면 왼쪽 가운데에 보이게 (이전에는 오른쪽 끝에 잘려 보였다)
+            Vector3 toTable = new Vector3(0f, 0f, 0.05f) - DealerPosition;
             float yaw = Mathf.Atan2(toTable.x, toTable.z) * Mathf.Rad2Deg;
-            Transform dealer = Empty("Dealer", characters, dealerPosition, new Vector3(0f, yaw, 0f)).transform;
+            Transform dealer = Empty("Dealer", characters, DealerPosition, new Vector3(0f, yaw, 0f)).transform;
             GameObject dealerModel = InstantiateOverride("Dealer", dealer) ?? BuildReaper("Model", dealer, art, 0.3f);
             var dealerView = dealer.gameObject.AddComponent<DealerView>();
             Wire(dealerView, "model", dealerModel);
             refs.Dealer = dealerView;
-            refs.DeckAnchor = Empty("DeckAnchor", dealer, new Vector3(0f, 1.0f, 0.4f)).transform;
-            Prim(PrimitiveType.Cube, "DeckStack", dealerModel.transform, new Vector3(0f, 0.985f, 0.4f), new Vector3(0.09f, 0.025f, 0.126f), art.Robe);
+            refs.DeckAnchor = Empty("DeckAnchor", dealer, new Vector3(0f, 1.0f, 0.36f)).transform;
+            Prim(PrimitiveType.Cube, "DeckStack", dealerModel.transform, new Vector3(0f, 0.985f, 0.36f), new Vector3(0.1f, 0.025f, 0.14f), art.Robe);
+
+            // 사신전: 사신이 맞은편에 앉으므로 덱은 사신의 오른손 옆 테이블 위에 놓인다
+            refs.ReaperDeckAnchor = Empty("ReaperDeckAnchor", characters, new Vector3(-0.27f, TableSurfaceY + 0.014f, 0.4f), new Vector3(0f, 196f, 0f)).transform;
+            refs.ReaperDeckVisual = Prim(PrimitiveType.Cube, "ReaperDeck", refs.ReaperDeckAnchor, new Vector3(0f, -0.002f, 0f), new Vector3(0.1f, 0.024f, 0.14f), art.Robe);
+            refs.ReaperDeckVisual.SetActive(false);
         }
+
+        /// <summary>맞은편 의자 위치 (z).</summary>
+        public const float OpponentSeatZ = 1.0f;
+
+        /// <summary>딜러(사신)가 서는 자리: 테이블 왼쪽 끝, 조금 안쪽.</summary>
+        public static readonly Vector3 DealerPosition = new Vector3(-0.98f, 0f, 0.95f);
 
         private enum PersonStyle
         {
@@ -281,18 +277,22 @@ namespace LastGamble.EditorTools
             Transform root = Empty("TableLayout", null, Vector3.zero).transform;
             var layout = root.gameObject.AddComponent<TableLayout>();
             Transform community = Empty("Community", root, new Vector3(0f, y, 0f)).transform;
-            Transform pot = Empty("Pot", root, new Vector3(-0.22f, y, 0.02f)).transform;
-            Transform playerCard0 = Empty("PlayerCard0", root, new Vector3(-0.058f, y, -0.27f), new Vector3(0f, -4f, 0f)).transform;
-            Transform playerCard1 = Empty("PlayerCard1", root, new Vector3(0.058f, y, -0.27f), new Vector3(0f, 4f, 0f)).transform;
-            Transform opponentCard0 = Empty("OpponentCard0", root, new Vector3(0.058f, y, 0.27f), new Vector3(0f, 4f, 0f)).transform;
-            Transform opponentCard1 = Empty("OpponentCard1", root, new Vector3(-0.058f, y, 0.27f), new Vector3(0f, -4f, 0f)).transform;
+            Transform pot = Empty("Pot", root, new Vector3(-0.25f, y, 0f)).transform;
+            Transform playerCard0 = Empty("PlayerCard0", root, new Vector3(-0.066f, y, -0.29f), new Vector3(0f, -4f, 0f)).transform;
+            Transform playerCard1 = Empty("PlayerCard1", root, new Vector3(0.066f, y, -0.29f), new Vector3(0f, 4f, 0f)).transform;
+            Transform opponentCard0 = Empty("OpponentCard0", root, new Vector3(0.066f, y, 0.29f), new Vector3(0f, 4f, 0f)).transform;
+            Transform opponentCard1 = Empty("OpponentCard1", root, new Vector3(-0.066f, y, 0.29f), new Vector3(0f, -4f, 0f)).transform;
             Transform playerDraw = Empty("PlayerDraw", root, new Vector3(0f, y, -0.13f)).transform;
             Transform opponentDraw = Empty("OpponentDraw", root, new Vector3(0f, y, 0.13f)).transform;
-            // 촛불 줄은 카드를 가리지 않도록 각자의 왼쪽 앞에 둔다 (상대는 주인공이 볼 때 오른쪽 뒤)
-            Transform playerCandles = Empty("PlayerCandles", root, new Vector3(-0.36f, y, -0.33f)).transform;
-            Transform opponentCandles = Empty("OpponentCandles", root, new Vector3(0.36f, y, 0.33f)).transform;
+
+            // 촛불: 각자의 왼쪽 앞에 5개씩 줄을 짓고, 5개가 넘으면 다음 줄(자기 쪽)에 쌓는다 (플레이테스트 피드백)
+            // 상대 기준점은 180도 돌려 두어 "오른쪽·자기 쪽" 방향이 상대 시점이 되게 한다
+            Transform playerCandles = Empty("PlayerCandles", root, new Vector3(-0.44f, y, -0.3f)).transform;
+            Transform opponentCandles = Empty("OpponentCandles", root, new Vector3(0.44f, y, 0.3f), new Vector3(0f, 180f, 0f)).transform;
 
             Wire(layout, "deck", refs.DeckAnchor);
+            Wire(layout, "reaperDeck", refs.ReaperDeckAnchor);
+            Wire(layout, "reaperDeckVisual", refs.ReaperDeckVisual);
             Wire(layout, "community", community);
             Wire(layout, "pot", pot);
             WireArray(layout, "playerCards", playerCard0, playerCard1);
@@ -301,31 +301,33 @@ namespace LastGamble.EditorTools
             Wire(layout, "opponentDraw", opponentDraw);
             Wire(layout, "playerCandles", playerCandles);
             Wire(layout, "opponentCandles", opponentCandles);
-            SetFloat(layout, "candleSpacing", 0.042f);
+            SetFloat(layout, "candleSpacing", 0.045f);
+            SetFloat(layout, "candleRowSpacing", 0.055f);
 
-            // 아이템 자리: 주인공은 오른쪽 앞, 상대는 (주인공이 볼 때) 왼쪽 뒤 — 서로 볼 수 있다
-            WireArray(layout, "playerItems",
-                Empty("PlayerItem0", root, new Vector3(0.26f, y, -0.34f)).transform,
-                Empty("PlayerItem1", root, new Vector3(0.35f, y, -0.34f)).transform);
-            WireArray(layout, "opponentItems",
-                Empty("OpponentItem0", root, new Vector3(-0.26f, y, 0.34f)).transform,
-                Empty("OpponentItem1", root, new Vector3(-0.35f, y, 0.34f)).transform);
+            // 아이템 자리: 주인공은 오른쪽 앞, 상대는 (주인공이 볼 때) 왼쪽 뒤 — 서로 볼 수 있다. 4개씩 줄을 지어 계속 쌓인다
+            Wire(layout, "playerItems", Empty("PlayerItems", root, new Vector3(0.3f, y, -0.3f)).transform);
+            Wire(layout, "opponentItems", Empty("OpponentItems", root, new Vector3(-0.3f, y, 0.3f), new Vector3(0f, 180f, 0f)).transform);
             refs.Layout = layout;
         }
 
         // ------------------------------------------------------------------ 카메라
 
+        public static readonly Vector3 CameraPosition = new Vector3(0f, 1.17f, -0.98f);
+        public static readonly Vector3 CameraLookAt = new Vector3(0f, 0.95f, 0.42f);
+        public const float CameraFieldOfView = 60f;
+
         private static void BuildCamera(SceneRefs refs)
         {
-            GameObject go = Empty("PlayerCamera", null, new Vector3(0f, 1.2f, -0.92f));
+            // 고정 시점 (플레이테스트 피드백): 내 카드·공용 카드·상대 카드와 상대 얼굴, 왼쪽의 사신, 위쪽의 조명이 한 화면에 들어온다
+            GameObject go = Empty("PlayerCamera", null, CameraPosition);
             go.tag = "MainCamera";
             var camera = go.AddComponent<Camera>();
             camera.clearFlags = CameraClearFlags.SolidColor;
             camera.backgroundColor = Color.black;
-            camera.fieldOfView = 62f;
+            camera.fieldOfView = CameraFieldOfView;
             camera.nearClipPlane = 0.03f;
             camera.farClipPlane = 25f;
-            go.transform.LookAt(new Vector3(0f, 0.88f, 0.3f));
+            go.transform.LookAt(CameraLookAt);
             go.AddComponent<AudioListener>();
             var director = go.AddComponent<CameraDirector>();
             Wire(director, "lamp", refs.Lamp);
@@ -678,6 +680,8 @@ namespace LastGamble.EditorTools
             public OpponentView Opponent;
             public DealerView Dealer;
             public Transform DeckAnchor;
+            public Transform ReaperDeckAnchor;
+            public GameObject ReaperDeckVisual;
             public TableLayout Layout;
             public Camera Camera;
             public CameraDirector Director;

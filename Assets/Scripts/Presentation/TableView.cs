@@ -34,7 +34,9 @@ namespace LastGamble.Presentation
         [SerializeField] private float flipTime = 0.42f;
         [SerializeField] private float candleMoveTime = 0.62f;
         [Tooltip("쇼다운 때 상대 카드를 주인공 쪽으로 끌어오는 거리 (m)")]
-        [SerializeField] private float revealPull = 0.13f;
+        [SerializeField] private float revealPull = 0.15f;
+        [Tooltip("쇼다운 때 상대 카드의 먼 쪽을 들어 주인공 쪽으로 기울이는 각도 (숫자가 잘 보이게)")]
+        [SerializeField] private float revealTilt = 34f;
 
         private readonly Dictionary<int, Material> _faceMaterials = new Dictionary<int, Material>();
         private readonly List<CardView> _cards = new List<CardView>();
@@ -319,12 +321,15 @@ namespace LastGamble.Presentation
 
                 Transform slot = layout.GetCardSlot(seat, i);
                 Vector3 target = CardView.RestPosition(slot);
+                Quaternion rotation = CardView.Orientation(slot.rotation, true);
                 if (seat == Seat.Opponent)
                 {
-                    target += Vector3.back * revealPull;
+                    // 멀리 있는 상대 카드는 끌어와서 먼 쪽 모서리를 들어 세운다 (가까운 모서리는 테이블에 닿은 채)
+                    target += Vector3.back * revealPull + Vector3.up * (Mathf.Sin(revealTilt * Mathf.Deg2Rad) * CardView.Height * 0.5f);
+                    rotation = slot.rotation * Quaternion.Euler(-revealTilt, 0f, 0f);
                 }
 
-                flips.Add(view.MoveTo(target, CardView.Orientation(slot.rotation, true), flipTime + 0.1f, 0.06f));
+                flips.Add(view.MoveTo(target, rotation, flipTime + 0.1f, 0.06f));
             }
 
             if (flips.Count > 0)

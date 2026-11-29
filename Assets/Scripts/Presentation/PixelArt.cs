@@ -10,8 +10,9 @@ namespace LastGamble.Presentation
     /// </summary>
     public static class PixelArt
     {
-        public const int CardWidth = 40;
-        public const int CardHeight = 56;
+        /// <summary>카드 텍스처 크기. 플레이테스트에서 카드가 잘 안 보인다는 의견으로 40×56 → 52×72, 가운데 숫자 3배 → 4배.</summary>
+        public const int CardWidth = 52;
+        public const int CardHeight = 72;
 
         // 5x7 숫자 글꼴 (위쪽 줄부터)
         private static readonly string[][] Digits =
@@ -92,23 +93,26 @@ namespace LastGamble.Presentation
             Color32 border = card.IsReaper ? Bone : white ? PaperBorder : NightBorder;
 
             Fill(px, bg);
-            AddGrime(px, w, h, card.Id * 7919 + 17, 0.18f, 10);
+            AddGrime(px, w, h, card.Id * 7919 + 17, 0.12f, 8);
             DrawRect(px, w, h, 0, 0, w, h, border);
-            DrawRect(px, w, h, 2, 2, w - 4, h - 4, Shade(border, 0.7f));
+            DrawRect(px, w, h, 1, 1, w - 2, h - 2, border);
+            DrawRect(px, w, h, 3, 3, w - 6, h - 6, Shade(border, 0.7f));
 
             if (card.IsReaper)
             {
-                DrawBitmap(px, w, h, Skull, (w - Skull[0].Length * 2) / 2, 14, 2, ink);
-                DrawBitmap(px, w, h, Skull, 4, 4, 1, ink);
+                DrawBitmap(px, w, h, Skull, (w - Skull[0].Length * 3) / 2, (h - Skull.Length * 3) / 2, 3, ink);
+                DrawBitmap(px, w, h, Skull, 5, 5, 1, ink);
+                DrawBitmap(px, w, h, Skull, w - 5 - Skull[0].Length, h - 5 - Skull.Length, 1, ink);
             }
             else
             {
+                // 가운데 큰 숫자 (저해상도 화면에서도 읽히도록 굵고 크게)
                 string number = card.Number.ToString();
-                int scale = 3;
+                int scale = 4;
                 int textWidth = TextWidth(number, scale);
                 DrawNumber(px, w, h, number, (w - textWidth) / 2, (h - 7 * scale) / 2, scale, ink);
-                DrawNumber(px, w, h, number, 4, 4, 1, ink);
-                DrawNumber(px, w, h, number, w - 4 - TextWidth(number, 1), h - 4 - 7, 1, ink);
+                DrawNumber(px, w, h, number, 5, 5, 1, ink);
+                DrawNumber(px, w, h, number, w - 5 - TextWidth(number, 1), h - 5 - 7, 1, ink);
             }
 
             return ToTexture(px, w, h, "Card_" + card, TextureWrapMode.Clamp);
@@ -134,7 +138,7 @@ namespace LastGamble.Presentation
             AddGrime(px, w, h, 4242, 0.2f, 12);
             DrawRect(px, w, h, 0, 0, w, h, Bone);
             DrawRect(px, w, h, 2, 2, w - 4, h - 4, Shade(Bone, 0.55f));
-            DrawBitmap(px, w, h, Skull, (w - Skull[0].Length) / 2, (h - Skull.Length) / 2, 1, Shade(Bone, 0.8f));
+            DrawBitmap(px, w, h, Skull, (w - Skull[0].Length * 2) / 2, (h - Skull.Length * 2) / 2, 2, Shade(Bone, 0.8f));
             return ToTexture(px, w, h, "Card_Back", TextureWrapMode.Clamp);
         }
 

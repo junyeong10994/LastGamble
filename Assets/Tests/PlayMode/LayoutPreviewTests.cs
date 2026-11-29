@@ -1,0 +1,96 @@
+using System.Collections;
+using System.IO;
+using LastGamble.Core;
+using LastGamble.Game;
+using LastGamble.Tools;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using UnityEngine.TestTools;
+
+namespace LastGamble.Tests
+{
+    /// <summary>
+    /// 화면 구성 확인용 캡처 (테이블·카드·촛불·아이템·인물 배치). 평소 테스트에서는 건너뛰고,
+    /// 명령줄에서 -testFilter LastGamble.Tests.LayoutPreviewTests -captureDir 경로 로 직접 실행한다.
+    /// </summary>
+    [Explicit("화면 구성 확인용 캡처")]
+    public class LayoutPreviewTests
+    {
+        [TearDown]
+        public void TearDown()
+        {
+            Time.timeScale = 1f;
+            GameFlowManager.Test = null;
+        }
+
+        [UnityTest]
+        [Timeout(300000)]
+        public IEnumerator Capture_Table([Values(OpponentId.Player3, OpponentId.Reaper)] OpponentId opponent)
+        {
+            string directory = CaptureUtil.GetCommandLineArg("-captureDir") ?? "Temp/Preview";
+            GameFlowManager.Test = new GameFlowManager.TestOptions { AutoPlay = true, Seed = 11, Pace = 0.5f, StartAt = opponent };
+            Time.timeScale = 6f;
+            SceneManager.LoadScene("Game");
+            yield return null;
+            yield return null;
+
+            var flow = Object.FindFirstObjectByType<GameFlowManager>();
+            MatchController controller = flow.MatchController;
+            int dealt = 0;
+            bool showdown = false;
+            bool turnOrder = false;
+            controller.Step += step =>
+            {
+                if (step == "Dealt")
+                {
+                    dealt++;
+                }
+                else if (step == "Showdown")
+                {
+                    showdown = true;
+                }
+                else if (step == "TurnOrderShown")
+                {
+                    turnOrder = true;
+                }
+            };
+
+            float start = Time.realtimeSinceStartup;
+            while (!turnOrder && Time.realtimeSinceStartup - start < 120f)
+            {
+                yield return null;
+            }
+
+            Capture(directory, opponent + "-turnorder");
+            while (dealt < 2 && Time.realtimeSinceStartup - start < 200f)
+            {
+                yield return null;
+            }
+
+            Capture(directory, opponent + "-dealt");
+            while (!showdown && Time.realtimeSinceStartup - start < 260f)
+            {
+                yield return null;
+            }
+
+            if (showdown)
+            {
+                Capture(directory, opponent + "-showdown");
+            }
+
+            // 촛불이 많을 때 (5개씩 줄 짓기) 확인: 진행을 멈추고 촛불만 늘려 찍는다
+            flow.StopAllCoroutines();
+            controller.StopAllCoroutines();
+            controller.Table.StopAllCoroutines();
+            controller.Table.SetupCandles(13, 8);
+            yield return null;
+            Capture(directory, opponent + "-candles");
+        }
+
+        private static void Capture(string directory, string name)
+        {
+            CaptureUtil.Capture(Camera.main, Path.Combine(directory, "preview-" + name + ".png"));
+        }
+    }
+}

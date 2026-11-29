@@ -96,6 +96,7 @@ namespace LastGamble.Game
             MatchConfig config = MatchConfig.For(opponent);
             opponentView.Show(opponent);
             dealer.SetVisible(opponent != OpponentId.Reaper);
+            table.Layout.UseReaperDeck(opponent == OpponentId.Reaper);
             table.DestroyCards();
             table.SetupCandles(config.PlayerStartingCandles, config.OpponentStartingCandles);
             table.SyncItems(null);
