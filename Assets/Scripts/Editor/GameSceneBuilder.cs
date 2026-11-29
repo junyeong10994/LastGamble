@@ -383,6 +383,21 @@ namespace LastGamble.EditorTools
             Transform ui = canvasGo.transform;
             refs.Canvas = canvas;
 
+            // 로파이 렌더링 (CLAUDE.md 6-1): 게임 카메라의 저해상도 화면을 UI 맨 뒤에 전체 화면으로 깐다
+            RectTransform lowResRect = Stretch("LowResView", ui);
+            var lowResImage = lowResRect.gameObject.AddComponent<RawImage>();
+            lowResImage.raycastTarget = false;
+            lowResImage.enabled = false;
+            GameObject screenCameraGo = Empty("ScreenCamera", null, Vector3.zero);
+            var screenCamera = screenCameraGo.AddComponent<Camera>();
+            screenCamera.clearFlags = CameraClearFlags.SolidColor;
+            screenCamera.backgroundColor = Color.black;
+            screenCamera.cullingMask = 1 << LayerMask.NameToLayer("UI"); // 월드는 비추지 않는다 (캡처 시 UI만 그림)
+            screenCamera.depth = -10f;
+            var lowRes = refs.Camera.gameObject.AddComponent<LowResCamera>();
+            Wire(lowRes, "output", lowResImage);
+            Wire(lowRes, "outputCamera", screenCamera);
+
             // HUD
             RectTransform hudRect = Stretch("HUD", ui);
             var hud = hudRect.gameObject.AddComponent<HUD>();
@@ -449,6 +464,7 @@ namespace LastGamble.EditorTools
 
             // ESC 일시정지 메뉴 (맨 위)
             BuildPauseMenu(ui);
+            SetLayerRecursively(canvasGo, LayerMask.NameToLayer("UI"));
         }
 
         private static ProfileUI BuildProfileUI(Transform ui)
@@ -573,6 +589,8 @@ namespace LastGamble.EditorTools
             Wire(tableView, "waxMaterial", art.Wax);
             Wire(tableView, "flameMaterial", art.Flame);
             Wire(tableView, "litMaterial", art.Lit);
+            Wire(tableView, "smokeMaterial", art.Smoke);
+            Wire(tableView, "lamp", refs.Lamp.GetComponent<LampFlicker>());
             Wire(tableView, "playerGlow", refs.PlayerGlow);
             Wire(tableView, "opponentGlow", refs.OpponentGlow);
             Wire(tableView, "potGlow", refs.PotGlow);

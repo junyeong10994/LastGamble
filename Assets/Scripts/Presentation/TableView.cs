@@ -20,6 +20,10 @@ namespace LastGamble.Presentation
         [SerializeField] private Material flameMaterial;
         [Tooltip("아이템 임시 모델에 색을 입힐 기본 머티리얼")]
         [SerializeField] private Material litMaterial;
+        [Tooltip("촛불이 꺼질 때 나는 연기 (반투명 파티클 머티리얼)")]
+        [SerializeField] private Material smokeMaterial;
+        [Tooltip("테이블 위 조명 (분위기·촛불 수에 따라 어두워진다)")]
+        [SerializeField] private LampFlicker lamp;
         [SerializeField] private Light playerGlow;
         [SerializeField] private Light opponentGlow;
         [SerializeField] private Light potGlow;
@@ -28,6 +32,8 @@ namespace LastGamble.Presentation
         [SerializeField] private float cardFlightTime = 0.35f;
         [SerializeField] private float flipTime = 0.3f;
         [SerializeField] private float candleMoveTime = 0.45f;
+        [Tooltip("쇼다운 때 상대 카드를 주인공 쪽으로 끌어오는 거리 (m)")]
+        [SerializeField] private float revealPull = 0.13f;
 
         private readonly Dictionary<int, Material> _faceMaterials = new Dictionary<int, Material>();
         private readonly List<CardView> _cards = new List<CardView>();
@@ -39,6 +45,8 @@ namespace LastGamble.Presentation
         private Material _backMaterial;
         private Transform _objects;
         private Light _effectLight;
+        private ParticleSystem _smoke;
+        private float _atmosphere = 1f;
 
         public TableLayout Layout => layout;
 
@@ -62,6 +70,62 @@ namespace LastGamble.Presentation
             _effectLight.range = 1.2f;
             _effectLight.intensity = 0f;
             _effectLight.shadows = LightShadows.None;
+
+            _smoke = CreateSmoke();
+        }
+
+        /// <summary>촛불이 꺼질 때 피어오르는 연기 (손으로 Emit만 한다).</summary>
+        private ParticleSystem CreateSmoke()
+        {
+            var go = new GameObject("CandleSmoke");
+            go.transform.SetParent(transform, false);
+            var smoke = go.AddComponent<ParticleSystem>();
+            smoke.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            ParticleSystem.MainModule main = smoke.main;
+            main.playOnAwake = false;
+            main.loop = false;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(1.2f, 2f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(0.02f, 0.07f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.012f, 0.024f);
+            main.startColor = new Color(0.62f, 0.6f, 0.58f, 0.55f);
+            main.gravityModifier = -0.03f;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.maxParticles = 300;
+            ParticleSystem.EmissionModule emission = smoke.emission;
+            emission.enabled = false;
+            ParticleSystem.ShapeModule shape = smoke.shape;
+            shape.shapeType = ParticleSystemShapeType.Sphere;
+            shape.radius = 0.004f;
+            ParticleSystem.SizeOverLifetimeModule size = smoke.sizeOverLifetime;
+            size.enabled = true;
+            size.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0f, 0.7f, 1f, 2.6f));
+            ParticleSystem.ColorOverLifetimeModule color = smoke.colorOverLifetime;
+            color.enabled = true;
+            var gradient = new Gradient();
+            gradient.SetKeys(
+                new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+                new[] { new GradientAlphaKey(0.8f, 0f), new GradientAlphaKey(0f, 1f) });
+            color.color = gradient;
+            var renderer = go.GetComponent<ParticleSystemRenderer>();
+            renderer.renderMode = ParticleSystemRenderMode.Billboard;
+            if (smokeMaterial != null)
+            {
+                renderer.sharedMaterial = smokeMaterial;
+            }
+
+            return smoke;
+        }
+
+        /// <summary>상대가 바뀔수록 조명을 어둡고 붉게 (CLAUDE.md 11-2: 분위기를 단계적으로 강화).</summary>
+        public void SetAtmosphere(float brightness, Color lampColor)
+        {
+            _atmosphere = brightness;
+            if (lamp != null)
+            {
+                lamp.SetColor(lampColor);
+            }
+
+            UpdateGlow();
         }
 
         // ------------------------------------------------------------------ 아이템 (CLAUDE.md 4-8)
@@ -233,17 +297,29 @@ namespace LastGamble.Presentation
             yield return view.Flip(true, flipTime);
         }
 
-        /// <summary>쇼다운: 이 자리의 비공개 카드를 앞면으로 뒤집는다.</summary>
+        /// <summary>
+        /// 쇼다운: 이 자리의 비공개 카드를 앞면으로 뒤집는다.
+        /// 상대 카드는 저해상도 화면에서도 숫자가 읽히도록 테이블 가운데 쪽으로 끌어와 뒤집는다.
+        /// </summary>
         public IEnumerator RevealHoleCards(Seat seat)
         {
             var flips = new List<IEnumerator>();
             for (int i = 0; i < HandState.HoleCardCount; i++)
             {
                 CardView view = _hole[(int)seat, i];
-                if (view != null && !view.IsFaceUp())
+                if (view == null || view.IsFaceUp())
                 {
-                    flips.Add(view.Flip(true, flipTime));
+                    continue;
                 }
+
+                Transform slot = layout.GetCardSlot(seat, i);
+                Vector3 target = CardView.RestPosition(slot);
+                if (seat == Seat.Opponent)
+                {
+                    target += Vector3.back * revealPull;
+                }
+
+                flips.Add(view.MoveTo(target, CardView.Orientation(slot.rotation, true), flipTime + 0.1f, 0.06f));
             }
 
             yield return Tween.All(this, flips);
@@ -362,16 +438,63 @@ namespace LastGamble.Presentation
             {
                 CandleView candle = row[row.Count - 1];
                 row.RemoveAt(row.Count - 1);
+                candle.Origin = seat;
                 _pot.Add(candle);
             }
         }
 
-        /// <summary>판돈의 촛불 전부를 승자에게 옮긴다.</summary>
+        /// <summary>
+        /// 판돈의 촛불 전부를 승자에게 옮긴다. 패자가 건 촛불은 불이 꺼지고 연기가 난 뒤 승자 쪽에서 다시 켜진다 (목숨을 빼앗기는 연출).
+        /// </summary>
         public IEnumerator AwardPot(Seat winner)
         {
+            var lost = new List<CandleView>();
+            foreach (CandleView candle in _pot)
+            {
+                if (candle.Origin.HasValue && candle.Origin.Value != winner)
+                {
+                    lost.Add(candle);
+                }
+            }
+
+            yield return ExtinguishAll(lost);
+            foreach (CandleView candle in _pot)
+            {
+                candle.Origin = null;
+            }
+
             _rows[(int)winner].AddRange(_pot);
             _pot.Clear();
             yield return AnimateCandles();
+            RelightAll(lost);
+        }
+
+        private IEnumerator ExtinguishAll(List<CandleView> candles)
+        {
+            if (candles.Count == 0)
+            {
+                yield break;
+            }
+
+            foreach (CandleView candle in candles)
+            {
+                candle.Extinguish(_smoke);
+            }
+
+            if (lamp != null)
+            {
+                lamp.Dip(0.2f);
+            }
+
+            yield return new WaitForSeconds(0.5f);
+        }
+
+        private static void RelightAll(List<CandleView> candles)
+        {
+            foreach (CandleView candle in candles)
+            {
+                candle.Relight();
+            }
         }
 
         /// <summary>라이터: 꺼진 촛불 하나를 다시 켜서 자리 줄에 놓는다.</summary>
@@ -390,14 +513,21 @@ namespace LastGamble.Presentation
         public IEnumerator TransferCandles(Seat from, Seat to, int count)
         {
             List<CandleView> source = _rows[(int)from];
+            var moved = new List<CandleView>();
             for (int i = 0; i < count && source.Count > 0; i++)
             {
-                CandleView candle = source[source.Count - 1];
-                source.RemoveAt(source.Count - 1);
+                moved.Add(source[source.Count - 1 - i]);
+            }
+
+            yield return ExtinguishAll(moved);
+            foreach (CandleView candle in moved)
+            {
+                source.Remove(candle);
                 _rows[(int)to].Add(candle);
             }
 
             yield return AnimateCandles();
+            RelightAll(moved);
         }
 
         /// <summary>무승부: 판돈을 반씩 나눈다.</summary>
@@ -405,6 +535,7 @@ namespace LastGamble.Presentation
         {
             for (int i = 0; i < _pot.Count; i++)
             {
+                _pot[i].Origin = null;
                 _rows[i % 2 == 0 ? (int)Seat.Player : (int)Seat.Opponent].Add(_pot[i]);
             }
 
@@ -486,12 +617,31 @@ namespace LastGamble.Presentation
             }
         }
 
-        /// <summary>촛불이 적을수록 그 자리 주변이 어두워진다 (CLAUDE.md 6-2).</summary>
+        /// <summary>촛불이 적을수록 그 자리 주변이 어두워진다. 주인공 촛불이 적으면 테이블 조명도 어두워진다 (CLAUDE.md 6-2).</summary>
         private void UpdateGlow()
         {
             SetGlow(playerGlow, _rows[(int)Seat.Player].Count);
             SetGlow(opponentGlow, _rows[(int)Seat.Opponent].Count);
             SetGlow(potGlow, _pot.Count);
+            if (lamp != null)
+            {
+                int mine = _rows[(int)Seat.Player].Count + CountOrigin(Seat.Player);
+                lamp.Dimming = _atmosphere * (0.65f + 0.35f * Mathf.Clamp01(mine / 5f));
+            }
+        }
+
+        private int CountOrigin(Seat seat)
+        {
+            int count = 0;
+            foreach (CandleView candle in _pot)
+            {
+                if (candle.Origin == seat)
+                {
+                    count++;
+                }
+            }
+
+            return count;
         }
 
         private void SetGlow(Light light, int count)

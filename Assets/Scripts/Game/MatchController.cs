@@ -75,6 +75,7 @@ namespace LastGamble.Game
             table.DestroyCards();
             table.SetupCandles(config.PlayerStartingCandles, config.OpponentStartingCandles);
             table.SyncItems(null);
+            ApplyAtmosphere(opponent);
             hud.Clear();
             hud.SetOpponent(OpponentInfo.DisplayName(opponent));
             hud.SetCounts(0, config.PlayerStartingCandles, config.OpponentStartingCandles);
@@ -359,6 +360,26 @@ namespace LastGamble.Game
         }
 
         // ------------------------------------------------------------------ 도우미
+
+        /// <summary>상대가 바뀔수록 조명이 어둡고 붉어진다 (CLAUDE.md 11-2).</summary>
+        private void ApplyAtmosphere(OpponentId opponent)
+        {
+            switch (opponent)
+            {
+                case OpponentId.Player2:
+                    table.SetAtmosphere(1f, new Color(1f, 0.82f, 0.62f));
+                    break;
+                case OpponentId.Player3:
+                    table.SetAtmosphere(0.9f, new Color(1f, 0.77f, 0.57f));
+                    break;
+                case OpponentId.Player4:
+                    table.SetAtmosphere(0.8f, new Color(1f, 0.72f, 0.54f));
+                    break;
+                default:
+                    table.SetAtmosphere(0.7f, new Color(1f, 0.58f, 0.48f));
+                    break;
+            }
+        }
 
         private BetDecisionContext CreateContext(HandState hand, BettingRound round, Seat actor)
         {

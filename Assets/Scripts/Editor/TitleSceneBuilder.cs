@@ -99,6 +99,7 @@ namespace LastGamble.EditorTools
             Wire(titleScreen, "quitButton", quit);
             Wire(titleScreen, "fader", fader);
 
+            SetLayerRecursively(canvasGo, LayerMask.NameToLayer("UI"));
             GameSceneBuilder.BuildEventSystem();
 
             EditorSceneManager.SaveScene(scene, ScenePath);
