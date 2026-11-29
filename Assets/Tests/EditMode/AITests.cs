@@ -1,0 +1,213 @@
+using System;
+using System.Collections.Generic;
+using LastGamble.AI;
+using LastGamble.Core;
+using NUnit.Framework;
+
+namespace LastGamble.Tests
+{
+    public class AITests
+    {
+        private static readonly BetAction[] AllActions = { BetAction.CheckCall, BetAction.Raise, BetAction.Fold };
+        private static readonly BetAction[] FacingRaiseActions = { BetAction.CheckCall, BetAction.Fold };
+        private static readonly BetAction[] CheckOnly = { BetAction.CheckCall };
+
+        // ---------------------------------------------------------------
+        // 몬테카를로 승률 추정
+        // ---------------------------------------------------------------
+
+        [Test]
+        public void Estimate_UnbeatableHand_IsOne()
+        {
+            // 사신 + 흰10, 공용 검10 → 사신의 패(합 30). 남은 카드로는 이길 수도 비길 수도 없다.
+            double equity = HandStrengthEstimator.Estimate(new[] { Card.Reaper(0), Card.White(10) }, Card.Black(10), null, new GameRandom(1));
+
+            Assert.That(equity, Is.EqualTo(1.0));
+        }
+
+        [Test]
+        public void Estimate_WeakHand_IsLow()
+        {
+            double equity = HandStrengthEstimator.Estimate(new[] { Card.White(1), Card.Black(4) }, Card.White(8), null, new GameRandom(2), 2000);
+
+            Assert.That(equity, Is.LessThan(0.3));
+        }
+
+        [Test]
+        public void Estimate_IsBetweenZeroAndOne_AndReproducibleWithSeed()
+        {
+            Card[] hole = { Card.White(6), Card.Black(7) };
+            double a = HandStrengthEstimator.Estimate(hole, null, null, new GameRandom(42));
+            double b = HandStrengthEstimator.Estimate(hole, null, null, new GameRandom(42));
+
+            Assert.That(a, Is.InRange(0.0, 1.0));
+            Assert.That(b, Is.EqualTo(a));
+        }
+
+        [Test]
+        public void Estimate_StrongerHand_HasHigherEquity()
+        {
+            var random = new GameRandom(3);
+            double pairOfTens = HandStrengthEstimator.Estimate(new[] { Card.White(10), Card.Black(10) }, null, null, random, 3000);
+            double junk = HandStrengthEstimator.Estimate(new[] { Card.White(1), Card.Black(5) }, null, null, random, 3000);
+
+            Assert.That(pairOfTens, Is.GreaterThan(junk + 0.2));
+        }
+
+        [Test]
+        public void Estimate_KnownOpponentCard_IsUsedAsFact()
+        {
+            // 상대 카드 중 사신 카드 2장을 이미 알고 있다면(엿봄) 내 승률은 크게 떨어진다
+            Card[] hole = { Card.White(9), Card.Black(9) };
+            double unknown = HandStrengthEstimator.Estimate(hole, Card.White(2), null, new GameRandom(4), 3000);
+            double peeked = HandStrengthEstimator.Estimate(hole, Card.White(2), Card.Reaper(0), new GameRandom(4), 3000);
+
+            Assert.That(peeked, Is.LessThan(unknown));
+        }
+
+        [Test]
+        public void Estimate_InvalidInput_Throws()
+        {
+            Assert.Throws<ArgumentException>(() => HandStrengthEstimator.Estimate(new[] { Card.White(1) }, null, null, new GameRandom(1)));
+            Assert.Throws<ArgumentNullException>(() => HandStrengthEstimator.Estimate(new[] { Card.White(1), Card.White(2) }, null, null, null));
+        }
+
+        [Test]
+        public void Estimate_500Iterations_RunsFast()
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            HandStrengthEstimator.Estimate(new[] { Card.Reaper(0), Card.Reaper(1) }, null, null, new GameRandom(5));
+            watch.Stop();
+
+            Assert.That(watch.ElapsedMilliseconds, Is.LessThan(200), "최악(사신 2장)에서도 한 번 결정이 0.2초 안에 끝나야 한다");
+        }
+
+        // ---------------------------------------------------------------
+        // 성향 수치 (CLAUDE.md 5-2)
+        // ---------------------------------------------------------------
+
+        [TestCase(OpponentId.Player2, 0.40, 0.75, 0.03)]
+        [TestCase(OpponentId.Player3, 0.25, 0.50, 0.30)]
+        [TestCase(OpponentId.Player4, 0.35, 0.65, 0.12)]
+        [TestCase(OpponentId.Reaper, 0.30, 0.60, 0.18)]
+        public void DefaultPersonality_MatchesDesignTable(OpponentId opponent, double fold, double raise, double bluff)
+        {
+            AIPersonality personality = AIPersonality.Default(opponent);
+
+            Assert.That(personality.FoldThreshold, Is.EqualTo(fold));
+            Assert.That(personality.RaiseThreshold, Is.EqualTo(raise));
+            Assert.That(personality.BluffProbability, Is.EqualTo(bluff));
+        }
+
+        // ---------------------------------------------------------------
+        // 행동 선택
+        // ---------------------------------------------------------------
+
+        [Test]
+        public void FacingRaise_WeakHand_Folds()
+        {
+            AIDecision decision = AIBrain.Choose(0.2, true, FacingRaiseActions, AIPersonality.Default(OpponentId.Player2), new GameRandom(1));
+
+            Assert.That(decision.Action, Is.EqualTo(BetAction.Fold));
+        }
+
+        [Test]
+        public void FacingRaise_OkHand_Calls()
+        {
+            AIDecision decision = AIBrain.Choose(0.5, true, FacingRaiseActions, AIPersonality.Default(OpponentId.Player2), new GameRandom(1));
+
+            Assert.That(decision.Action, Is.EqualTo(BetAction.CheckCall));
+        }
+
+        [Test]
+        public void StrongHand_Raises()
+        {
+            AIDecision decision = AIBrain.Choose(0.8, false, AllActions, AIPersonality.Default(OpponentId.Player2), new GameRandom(1));
+
+            Assert.That(decision.Action, Is.EqualTo(BetAction.Raise));
+            Assert.That(decision.IsBluff, Is.False);
+        }
+
+        [Test]
+        public void MediumHand_Checks()
+        {
+            AIDecision decision = AIBrain.Choose(0.55, false, AllActions, AIPersonality.Default(OpponentId.Player2), new GameRandom(1));
+
+            Assert.That(decision.Action, Is.EqualTo(BetAction.CheckCall));
+        }
+
+        [Test]
+        public void WeakHand_NotFacingRaise_NeverFolds_ChecksOrBluffs()
+        {
+            var random = new GameRandom(7);
+            for (int i = 0; i < 200; i++)
+            {
+                AIDecision decision = AIBrain.Choose(0.1, false, AllActions, AIPersonality.Default(OpponentId.Player3), random);
+
+                Assert.That(decision.Action, Is.Not.EqualTo(BetAction.Fold));
+            }
+        }
+
+        [TestCase(OpponentId.Player2)]
+        [TestCase(OpponentId.Player3)]
+        [TestCase(OpponentId.Player4)]
+        [TestCase(OpponentId.Reaper)]
+        public void BluffRate_MatchesBluffProbability(OpponentId opponent)
+        {
+            AIPersonality personality = AIPersonality.Default(opponent);
+            var random = new GameRandom(11);
+            const int trials = 5000;
+            int bluffs = 0;
+            for (int i = 0; i < trials; i++)
+            {
+                AIDecision decision = AIBrain.Choose(0.05, false, AllActions, personality, random);
+                if (decision.Action == BetAction.Raise)
+                {
+                    Assert.That(decision.IsBluff, Is.True);
+                    bluffs++;
+                }
+            }
+
+            Assert.That(bluffs / (double)trials, Is.EqualTo(personality.BluffProbability).Within(0.02));
+        }
+
+        [Test]
+        public void AllIn_OnlyCheckIsChosen()
+        {
+            AIDecision strong = AIBrain.Choose(0.95, false, CheckOnly, AIPersonality.Default(OpponentId.Player3), new GameRandom(1));
+            AIDecision weak = AIBrain.Choose(0.05, false, CheckOnly, AIPersonality.Default(OpponentId.Player3), new GameRandom(1));
+
+            Assert.That(strong.Action, Is.EqualTo(BetAction.CheckCall));
+            Assert.That(weak.Action, Is.EqualTo(BetAction.CheckCall));
+        }
+
+        [Test]
+        public void AggressiveOpponent_RaisesMoreOften_ThanCautiousOne()
+        {
+            // 같은 무작위 패들로 플레이어 3(공격적)과 플레이어 2(신중함)의 첫 행동을 비교
+            int cautiousRaises = CountRaises(AIPersonality.Default(OpponentId.Player2));
+            int aggressiveRaises = CountRaises(AIPersonality.Default(OpponentId.Player3));
+
+            Assert.That(aggressiveRaises, Is.GreaterThan(cautiousRaises * 2));
+        }
+
+        private static int CountRaises(AIPersonality personality)
+        {
+            var deckRandom = new GameRandom(99);
+            var choiceRandom = new GameRandom(100);
+            int raises = 0;
+            for (int i = 0; i < 200; i++)
+            {
+                Deck deck = Deck.CreateShuffled(deckRandom);
+                var hole = new List<Card> { deck.Draw(), deck.Draw() };
+                AIDecision decision = AIBrain.Decide(hole, null, null, false, AllActions, personality, choiceRandom, 200);
+                if (decision.Action == BetAction.Raise)
+                {
+                    raises++;
+                }
+            }
+
+            return raises;
+        }
+    }
+}

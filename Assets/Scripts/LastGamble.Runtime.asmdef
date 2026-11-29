@@ -3,6 +3,7 @@
     "rootNamespace": "LastGamble",
     "references": [
         "LastGamble.Core",
+        "LastGamble.AI",
         "Unity.InputSystem",
         "UnityEngine.UI"
     ],

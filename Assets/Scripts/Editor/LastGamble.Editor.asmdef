@@ -4,6 +4,7 @@
     "references": [
         "LastGamble.Runtime",
         "LastGamble.Core",
+        "LastGamble.AI",
         "Unity.InputSystem",
         "UnityEngine.UI"
     ],

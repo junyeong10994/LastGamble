@@ -1,4 +1,6 @@
 using System.IO;
+using LastGamble.Core;
+using LastGamble.Data;
 using LastGamble.Game;
 using LastGamble.Presentation;
 using LastGamble.UI;
@@ -432,7 +434,32 @@ namespace LastGamble.EditorTools
             Wire(flow, "hud", refs.Hud);
             Wire(flow, "subtitle", refs.Subtitle);
             Wire(flow, "fader", refs.Fader);
+            WireArray(flow, "aiProfiles", BuildAIProfiles());
             refs.Flow = flow;
+        }
+
+        /// <summary>상대별 AI 성향 에셋. 이미 있으면 사용자가 조정한 값을 그대로 둔다.</summary>
+        private static Object[] BuildAIProfiles()
+        {
+            const string directory = "Assets/Data/AI";
+            EnsureFolder(directory);
+            var opponents = new[] { OpponentId.Player2, OpponentId.Player3, OpponentId.Player4, OpponentId.Reaper };
+            var profiles = new Object[opponents.Length];
+            for (int i = 0; i < opponents.Length; i++)
+            {
+                string path = directory + "/AI_" + opponents[i] + ".asset";
+                var profile = AssetDatabase.LoadAssetAtPath<AIProfile>(path);
+                if (profile == null)
+                {
+                    profile = ScriptableObject.CreateInstance<AIProfile>();
+                    profile.ResetToDesignDefaults(opponents[i]);
+                    AssetDatabase.CreateAsset(profile, path);
+                }
+
+                profiles[i] = profile;
+            }
+
+            return profiles;
         }
 
         private const string StoryDir = "Assets/Data/Story";
