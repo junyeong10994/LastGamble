@@ -41,7 +41,7 @@ namespace LastGamble.EditorTools
         /// arcStart~arcEnd(0~1)로 둘레 일부만 만들 수 있다 (앞이 뚫린 후드 등. 이때는 양면 머티리얼을 쓴다).
         /// deform(위치, u, v)로 정점을 마음대로 비틀 수 있다 (움푹한 눈, 너덜너덜한 옷단 등).
         /// </summary>
-        public static Mesh Lathe(string name, IList<Ring> rings, int segments, bool capBottom, bool capTop,
+        public static Mesh Lathe(string name, IReadOnlyList<Ring> rings, int segments, bool capBottom, bool capTop,
             Func<Vector3, float, float, Vector3> deform = null, float arcStart = 0f, float arcEnd = 1f)
         {
             if (rings.Count < 2)

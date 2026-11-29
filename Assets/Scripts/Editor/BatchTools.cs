@@ -28,6 +28,62 @@ namespace LastGamble.EditorTools
             CaptureUtil.Capture(Camera.main, CaptureUtil.GetCommandLineArg("-captureOut") ?? "Temp/title.png");
         }
 
+        /// <summary>
+        /// 인물 모델 확인용: 빈 씬에 앉은 인물 5명과 서 있는 사신을 늘어놓고 전체·얼굴 사진을 찍는다 (씬은 저장하지 않음).
+        /// -captureDir 폴더에 lineup.png, face-*.png를 남긴다.
+        /// </summary>
+        public static void CaptureCharacterLineup()
+        {
+            string directory = CaptureUtil.GetCommandLineArg("-captureDir") ?? "Temp/Lineup";
+            CharacterModelBuilder.ResetCache();
+            GameArt art = GameArtBuilder.Build();
+            EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
+            RenderSettings.ambientLight = new Color(0.08f, 0.07f, 0.07f);
+            RenderSettings.fog = false;
+
+            var kinds = new[] { CharacterKind.Protagonist, CharacterKind.Player2, CharacterKind.Player3, CharacterKind.Player4, CharacterKind.Reaper };
+            for (int i = 0; i < kinds.Length; i++)
+            {
+                GameObject model = CharacterModelBuilder.BuildSeated(kinds[i], kinds[i].ToString(), null, art, true);
+                model.transform.position = new Vector3((i - 2) * 0.9f, 0f, 0f);
+            }
+
+            GameObject dealer = CharacterModelBuilder.BuildReaperDealer("Dealer", null, art);
+            dealer.transform.position = new Vector3(2.8f, 0f, -0.2f);
+
+            var keyGo = new GameObject("Key");
+            keyGo.transform.SetPositionAndRotation(new Vector3(0.6f, 2.4f, 2.6f), Quaternion.Euler(35f, 200f, 0f));
+            var key = keyGo.AddComponent<Light>();
+            key.type = LightType.Directional;
+            key.intensity = 1.1f;
+            key.color = new Color(1f, 0.86f, 0.7f);
+
+            var cameraGo = new GameObject("LineupCamera") { tag = "MainCamera" };
+            var camera = cameraGo.AddComponent<Camera>();
+            camera.clearFlags = CameraClearFlags.SolidColor;
+            camera.backgroundColor = new Color(0.05f, 0.05f, 0.06f);
+            camera.fieldOfView = 34f;
+            camera.nearClipPlane = 0.05f;
+            cameraGo.transform.position = new Vector3(0.35f, 1.15f, 5.6f);
+            cameraGo.transform.LookAt(new Vector3(0.35f, 0.95f, 0f));
+            CaptureUtil.Capture(camera, System.IO.Path.Combine(directory, "lineup.png"), 1800, 800);
+
+            camera.fieldOfView = 26f;
+            for (int i = 0; i < kinds.Length; i++)
+            {
+                var head = new Vector3((i - 2) * 0.9f, CharacterModelBuilder.SeatedHead.y, CharacterModelBuilder.SeatedHead.z);
+                cameraGo.transform.position = head + new Vector3(0.12f, 0.02f, 0.75f);
+                cameraGo.transform.LookAt(head + new Vector3(0f, -0.12f, 0f));
+                CaptureUtil.Capture(camera, System.IO.Path.Combine(directory, "face-" + kinds[i] + ".png"), 800, 800);
+            }
+
+            cameraGo.transform.position = dealer.transform.position + new Vector3(0.3f, 1.3f, 1.6f);
+            cameraGo.transform.LookAt(dealer.transform.position + new Vector3(0f, 1.2f, 0f));
+            camera.fieldOfView = 50f;
+            CaptureUtil.Capture(camera, System.IO.Path.Combine(directory, "dealer.png"), 800, 900);
+        }
+
         /// <summary>UI가 어떻게 보이는지 확인하기 위한 예시 내용.</summary>
         private static void ShowUiPreview()
         {
