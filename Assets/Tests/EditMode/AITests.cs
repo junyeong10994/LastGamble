@@ -237,6 +237,13 @@ namespace LastGamble.Tests
             Assert.That(AIBrain.ChooseFoldShot(1, 1, 1, businessman), Is.EqualTo(1), "상대 촛불 1개면 끝내기");
             Assert.That(AIBrain.ChooseFoldShot(5, 0, 4, thug), Is.EqualTo(0), "규칙상 쏠 수 없으면 0");
             Assert.That(AIBrain.ChooseFoldShot(0, 1, 1, thug), Is.EqualTo(0), "총알이 없으면 0");
+
+            // 최대 2발 (기본 규칙)
+            Assert.That(AIBrain.ChooseFoldShot(5, 2, 4, thug), Is.EqualTo(2));
+            Assert.That(AIBrain.ChooseFoldShot(4, 2, 4, housewife), Is.EqualTo(2), "2발 쓰고 2발 남김");
+            Assert.That(AIBrain.ChooseFoldShot(3, 2, 4, housewife), Is.EqualTo(1), "남길 2발을 빼면 1발만");
+            Assert.That(AIBrain.ChooseFoldShot(2, 2, 4, businessman), Is.EqualTo(1));
+            Assert.That(AIBrain.ChooseFoldShot(2, 2, 1, businessman), Is.EqualTo(2), "끝내기면 최대한");
         }
 
         [Test]

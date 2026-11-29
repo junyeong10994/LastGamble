@@ -52,6 +52,7 @@ namespace LastGamble.Core
     /// 베팅 라운드 하나 (CLAUDE.md 4-5, 총알로 베팅). 리레이즈 가능, 한 라운드에 레이즈는 전체 최대 3회.
     /// 라운드는 다음 중 하나로 끝난다: 선 체크 → 후 체크 / 마지막 레이즈를 상대가 콜 / 누군가 포기 (레이즈가 없어도 허용).
     /// 보유 총알이 없거나, 상대가 받을(콜할) 총알이 없으면 레이즈할 수 없다. 그래서 콜에 필요한 총알은 항상 있다.
+    /// 두 판 연속 포기한 자리는 이번 판에 포기할 수 없다 (세 판 연속 포기 금지, MatchState가 정해 준다).
     /// </summary>
     public sealed class BettingRound
     {
@@ -60,9 +61,11 @@ namespace LastGamble.Core
 
         private readonly BulletLedger _bullets;
         private readonly int[] _roundBet = new int[2];
+        private readonly bool[] _foldAllowed = { true, true };
         private readonly List<BetRecord> _history = new List<BetRecord>(6);
 
-        public BettingRound(Seat first, BulletLedger bullets, int maxRaises = RuleConfig.DefaultMaxRaisesPerRound)
+        /// <param name="foldAllowed">자리별로 포기할 수 있는지 (세 판 연속 포기 금지). null이면 둘 다 가능.</param>
+        public BettingRound(Seat first, BulletLedger bullets, int maxRaises = RuleConfig.DefaultMaxRaisesPerRound, IReadOnlyList<bool> foldAllowed = null)
         {
             _bullets = bullets ?? throw new ArgumentNullException(nameof(bullets));
             if (maxRaises < 0)
@@ -70,9 +73,21 @@ namespace LastGamble.Core
                 throw new ArgumentOutOfRangeException(nameof(maxRaises));
             }
 
+            if (foldAllowed != null)
+            {
+                _foldAllowed[0] = foldAllowed[0];
+                _foldAllowed[1] = foldAllowed[1];
+            }
+
             First = first;
             CurrentActor = first;
             MaxRaises = maxRaises;
+        }
+
+        /// <summary>이 자리가 이번 판에 포기할 수 있는지 (두 판 연속 포기했으면 이번 판은 못 한다).</summary>
+        public bool IsFoldAllowed(Seat seat)
+        {
+            return _foldAllowed[(int)seat];
         }
 
         /// <summary>선 (먼저 베팅하는 자리).</summary>
@@ -128,7 +143,7 @@ namespace LastGamble.Core
             && _bullets.Get(CurrentActor) >= RaiseCost
             && _bullets.Get(CurrentActor.Other()) >= RaiseAmount;
 
-        public bool CanFold => !IsComplete;
+        public bool CanFold => !IsComplete && _foldAllowed[(int)CurrentActor];
 
         public bool IsLegal(BetAction action)
         {

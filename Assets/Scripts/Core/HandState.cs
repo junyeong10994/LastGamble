@@ -126,9 +126,17 @@ namespace LastGamble.Core
         private readonly List<DealtCard> _dealOrder = new List<DealtCard>(HoleCardCount * 2);
         private readonly bool[,] _used = new bool[2, 3];
         private readonly Card[] _peeked = new Card[2];
+        private readonly bool[] _foldAllowed = { true, true };
 
-        public HandState(Seat first, CandleLedger candles, BulletLedger bullets, Deck deck, bool communityAfterSecondBetting, ItemInventory items = null, RuleConfig rules = null)
+        /// <param name="foldAllowed">자리별로 이번 판에 포기할 수 있는지 (세 판 연속 포기 금지). null이면 둘 다 가능.</param>
+        public HandState(Seat first, CandleLedger candles, BulletLedger bullets, Deck deck, bool communityAfterSecondBetting, ItemInventory items = null, RuleConfig rules = null, IReadOnlyList<bool> foldAllowed = null)
         {
+            if (foldAllowed != null)
+            {
+                _foldAllowed[0] = foldAllowed[0];
+                _foldAllowed[1] = foldAllowed[1];
+            }
+
             _candles = candles ?? throw new ArgumentNullException(nameof(candles));
             _bullets = bullets ?? throw new ArgumentNullException(nameof(bullets));
             _deck = deck ?? throw new ArgumentNullException(nameof(deck));
@@ -142,6 +150,12 @@ namespace LastGamble.Core
             _items = items;
             _rules = rules ?? RuleConfig.Default;
             Phase = HandPhase.Deal;
+        }
+
+        /// <summary>이 자리가 이번 판에 포기할 수 있는지 (두 판 연속 포기했으면 못 한다).</summary>
+        public bool IsFoldAllowed(Seat seat)
+        {
+            return _foldAllowed[(int)seat];
         }
 
         /// <summary>이번 판의 선 (카드를 먼저 받고 베팅도 먼저 한다).</summary>
@@ -225,7 +239,7 @@ namespace LastGamble.Core
                         DealTo(Second);
                     }
 
-                    FirstRound = new BettingRound(First, _bullets, _rules.MaxRaisesPerRound);
+                    FirstRound = new BettingRound(First, _bullets, _rules.MaxRaisesPerRound, _foldAllowed);
                     Phase = HandPhase.FirstBetting;
                     break;
 
@@ -487,7 +501,7 @@ namespace LastGamble.Core
 
         private void StartSecondRound()
         {
-            SecondRound = new BettingRound(First, _bullets, _rules.MaxRaisesPerRound);
+            SecondRound = new BettingRound(First, _bullets, _rules.MaxRaisesPerRound, _foldAllowed);
             Phase = HandPhase.SecondBetting;
         }
 

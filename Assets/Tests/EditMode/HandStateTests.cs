@@ -134,7 +134,7 @@ namespace LastGamble.Tests
             Assert.That(hand.IsAwaitingShot, Is.True, "포기해도 이긴 쪽은 쏠지 고른다");
             Assert.That(hand.IsFoldShot, Is.True);
             Assert.That(hand.Shooter, Is.EqualTo(O));
-            Assert.That(hand.MaxLoad, Is.EqualTo(1), "포기한 상대에게는 최대 1발");
+            Assert.That(hand.MaxLoad, Is.EqualTo(2), "포기한 상대에게는 최대 2발");
             Assert.That(hand.Community, Is.Null);
             Assert.That(hand.Result.Reason, Is.EqualTo(HandEndReason.Fold));
             Assert.That(hand.Result.Winner, Is.EqualTo(O));
@@ -179,7 +179,7 @@ namespace LastGamble.Tests
         }
 
         [Test]
-        public void FoldShot_CannotLoadMoreThanOne_NoStimulant()
+        public void FoldShot_CannotLoadMoreThanTwo_NoStimulant()
         {
             var items = new ItemInventory(2);
             items.TryAdd(O, ItemType.Stimulant);
@@ -188,7 +188,25 @@ namespace LastGamble.Tests
             hand.Bet(P, BetAction.Fold);
 
             Assert.That(hand.CanUseItem(O, ItemType.Stimulant), Is.False, "포기한 상대에게는 각성제를 못 쓴다");
-            Assert.Throws<ArgumentOutOfRangeException>(() => hand.Fire(2, new GameRandom(1)));
+            Assert.Throws<ArgumentOutOfRangeException>(() => hand.Fire(3, new GameRandom(1)));
+            ShotResult shot = hand.Fire(2, new GameRandom(1));
+            Assert.That(shot.Loaded, Is.EqualTo(2));
+            Assert.That(shot.Pulls.Count, Is.EqualTo(1), "방아쇠는 한 번");
+        }
+
+        [Test]
+        public void FoldNotAllowed_FoldIsNotLegal()
+        {
+            var hand = new HandState(P, new CandleLedger(4, 4), new BulletLedger(5, 5),
+                Deck.FromTopDown(new[] { Card.White(1), Card.White(2), Card.White(3), Card.White(4), Card.Black(9) }), false, null, RuleConfig.Default, new[] { false, true });
+            hand.Advance();
+
+            Assert.That(hand.IsFoldAllowed(P), Is.False);
+            Assert.That(hand.CurrentRound.CanFold, Is.False);
+            Assert.That(hand.CurrentRound.GetLegalActions(), Has.No.Member(BetAction.Fold));
+            Assert.Throws<InvalidOperationException>(() => hand.Bet(P, BetAction.Fold));
+            hand.Bet(P, BetAction.Raise);
+            Assert.That(hand.CurrentRound.CanFold, Is.True, "상대는 포기할 수 있다");
         }
 
         [Test]

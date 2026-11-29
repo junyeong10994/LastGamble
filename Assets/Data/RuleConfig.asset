@@ -19,3 +19,5 @@ MonoBehaviour:
   bulletsPerHand: 3
   bulletsAfterFold: 2
   maxRaisesPerRound: 3
+  foldShotMaxLoad: 2
+  maxConsecutiveFolds: 2
