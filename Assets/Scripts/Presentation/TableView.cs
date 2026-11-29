@@ -119,6 +119,15 @@ namespace LastGamble.Presentation
             return smoke;
         }
 
+        /// <summary>조명이 순간적으로 어두워진다 (긴장 연출).</summary>
+        public void DipLamp(float amount)
+        {
+            if (lamp != null)
+            {
+                lamp.Dip(amount);
+            }
+        }
+
         /// <summary>상대가 바뀔수록 조명을 어둡고 붉게 (CLAUDE.md 11-2: 분위기를 단계적으로 강화).</summary>
         public void SetAtmosphere(float brightness, Color lampColor)
         {

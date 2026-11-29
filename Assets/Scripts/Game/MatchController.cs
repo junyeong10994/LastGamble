@@ -106,6 +106,44 @@ namespace LastGamble.Game
             hud.SetCounts(0, config.PlayerStartingCandles, config.OpponentStartingCandles);
         }
 
+        /// <summary>
+        /// 승부에서 진 상대가 의자째 어둠 속으로 끌려가 사라진다 (플레이테스트 피드백: 승리 문구·로비 없이 바로 다음으로).
+        /// 상대 앞에 남은 아이템도 함께 사라진다.
+        /// </summary>
+        public IEnumerator TakeDefeatedOpponent()
+        {
+            hud.SetVisible(false);
+            subtitle.HideImmediate();
+            yield return Wait(0.5f);
+            table.SyncItems(null);
+            if (audioDirector != null)
+            {
+                audioDirector.PlayDrag();
+            }
+
+            table.DipLamp(0.5f);
+            yield return opponentView.DragAway(2.6f);
+            yield return Wait(0.4f);
+        }
+
+        /// <summary>다음 상대를 테이블에 올리고 어둠 속에서 다가와 앉게 한다 (조명이 어두운 동안 부른다).</summary>
+        public IEnumerator BringOpponent(OpponentId next)
+        {
+            PrepareTable(next);
+            hud.SetVisible(false);
+            if (next == OpponentId.Reaper)
+            {
+                yield break; // 사신은 딜러 자리에서 사라지고, 불이 켜지면 이미 맞은편에 앉아 있다
+            }
+
+            if (audioDirector != null)
+            {
+                audioDirector.PlayDrag(0.45f);
+            }
+
+            yield return opponentView.EmergeFromDarkness(1.8f);
+        }
+
         public IEnumerator RunMatch(OpponentId opponent, IRandom random, Action<MatchOutcome> onFinished)
         {
             if (PlayerDecider == null || OpponentDecider == null)

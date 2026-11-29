@@ -133,6 +133,48 @@ namespace LastGamble.Presentation
             return Create("DealerVoice" + seed, Normalize(data, 0.75f));
         }
 
+        /// <summary>
+        /// 의자째 어둠 속으로 끌려가는 소리: 처음에 의자가 덜컥 뒤로 밀리는 "쿵", 이어서 의자 다리가 바닥을 긁는
+        /// 덜덜거리는 마찰음이 점점 멀어진다.
+        /// </summary>
+        public static AudioClip Drag(int seed)
+        {
+            const float duration = 2.6f;
+            int count = (int)(SampleRate * duration);
+            var data = new float[count];
+            var random = new System.Random(seed);
+            float low = 0f;
+            float lower = 0f;
+            float phase = 0f;
+            for (int i = 0; i < count; i++)
+            {
+                float t = i / (float)SampleRate;
+                float white = (float)random.NextDouble() * 2f - 1f;
+                low += (white - low) * 0.3f;
+                lower += (white - lower) * 0.03f;
+                float band = low - lower; // 거친 마찰 대역
+
+                // 붙었다 미끄러졌다 하는 덜덜거림 (점점 느려진다)
+                float stutterRate = Mathf.Lerp(16f, 9f, t / duration);
+                float stutter = Mathf.Sin(2f * Mathf.PI * stutterRate * t + 2.5f * Mathf.Sin(2f * Mathf.PI * 1.3f * t)) > -0.2f ? 1f : 0.25f;
+                phase += 2f * Mathf.PI * (540f + 90f * Mathf.Sin(2f * Mathf.PI * 1.7f * t)) / SampleRate;
+                float squeal = Mathf.Sin(phase) * 0.12f * Mathf.Clamp01(Mathf.Sin(2f * Mathf.PI * 0.8f * t));
+                float distance = Mathf.Exp(-t * 1.1f);
+                float attack = Mathf.Clamp01((t - 0.12f) / 0.05f);
+                float s = (band * 1.6f * stutter + squeal) * distance * attack;
+
+                // 처음의 덜컥 (낮은 쿵)
+                if (t < 0.3f)
+                {
+                    s += Mathf.Sin(2f * Mathf.PI * 52f * t) * Mathf.Exp(-t * 16f) * 1.4f;
+                }
+
+                data[i] = s;
+            }
+
+            return Create("Drag", Normalize(data, 0.8f));
+        }
+
         private static void AddThump(float[] data, float start, float frequency, float gain)
         {
             int offset = (int)(start * SampleRate);

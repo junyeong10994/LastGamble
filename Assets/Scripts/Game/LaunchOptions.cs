@@ -11,6 +11,7 @@ namespace LastGamble.Game
     {
         private static bool s_parsed;
         private static bool s_autoPlay;
+        private static bool s_mute;
         private static float s_timeScale = 1f;
 
         /// <summary>-autoplay: 타이틀에서 바로 시작하고 주인공도 AI가 두며, 엔딩 후 종료한다.</summary>
@@ -20,6 +21,19 @@ namespace LastGamble.Game
             {
                 Parse();
                 return s_autoPlay;
+            }
+        }
+
+        /// <summary>
+        /// 소리를 끄는지: -mute 인수, 자동 진행(-autoplay), 배치 모드(명령줄 자동 테스트·캡처)에서는 끈다.
+        /// 에디터에서 직접 플레이할 때는 켜져 있다.
+        /// </summary>
+        public static bool Mute
+        {
+            get
+            {
+                Parse();
+                return s_mute || s_autoPlay || UnityEngine.Application.isBatchMode;
             }
         }
 
@@ -47,6 +61,10 @@ namespace LastGamble.Game
                 if (args[i] == "-autoplay")
                 {
                     s_autoPlay = true;
+                }
+                else if (args[i] == "-mute")
+                {
+                    s_mute = true;
                 }
                 else if (args[i] == "-timescale" && i + 1 < args.Length &&
                          float.TryParse(args[i + 1], NumberStyles.Float, CultureInfo.InvariantCulture, out float value) && value > 0f)

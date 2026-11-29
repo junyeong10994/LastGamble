@@ -17,11 +17,20 @@ namespace LastGamble.Tests
     [Explicit("화면 구성 확인용 캡처")]
     public class LayoutPreviewTests
     {
+        [SetUp]
+        public void SetUp()
+        {
+            AudioListener.volume = 0f; // 테스트 중에는 소리를 내지 않는다
+        }
+
         [TearDown]
         public void TearDown()
         {
+            AudioListener.volume = 1f;
             Time.timeScale = 1f;
             GameFlowManager.Test = null;
+            LastGamble.Data.SaveData.ResetAll();
+            LastGamble.Data.SaveData.Enabled = true;
         }
 
         [UnityTest]

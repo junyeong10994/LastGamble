@@ -372,46 +372,16 @@ namespace LastGamble.EditorTools
             Wire(subtitle, "group", subtitleGroup);
             refs.Subtitle = subtitle;
 
-            // 로비·게임오버·엔딩 안내 패널 (엔딩의 흰 화면 위에도 보이도록 페이드보다 위)
+            // 게임오버·엔딩 안내 패널 (엔딩의 흰 화면 위에도 보이도록 페이드보다 위). 캐릭터 소개는 타이틀에서 본다
             refs.Choice = BuildChoicePanel(ui);
-            refs.Profiles = BuildProfileUI(ui);
 
-            // ESC 일시정지 메뉴 (맨 위)
-            BuildPauseMenu(ui);
+            // ESC 일시정지 메뉴 + 설정 창 (맨 위)
+            BuildPauseMenu(ui, refs);
             SetLayerRecursively(canvasGo, LayerMask.NameToLayer("UI"));
         }
 
-        private static ProfileUI BuildProfileUI(Transform ui)
-        {
-            RectTransform host = Stretch("ProfileUI", ui);
-            var profileUI = host.gameObject.AddComponent<ProfileUI>();
-            Image dim = StretchPanel("Root", host, new Color(0.02f, 0.015f, 0.015f, 0.92f));
-            Label("Title", dim.transform, "캐릭터 소개", 44, TextAnchor.MiddleCenter, AccentColor, new Vector2(0.5f, 0.5f), new Vector2(0f, 420f), new Vector2(1000f, 70f));
-            var buttons = new Object[5];
-            var labels = new Object[5];
-            for (int i = 0; i < 5; i++)
-            {
-                buttons[i] = Button("Entry" + i, dim.transform, "???", new Vector2(0.5f, 0.5f), new Vector2(-600f, 230f - i * 100f), new Vector2(380f, 80f), out Text label, 28);
-                labels[i] = label;
-            }
-
-            Text name = Label("Name", dim.transform, string.Empty, 38, TextAnchor.UpperLeft, AccentColor, new Vector2(0.5f, 0.5f), new Vector2(170f, 250f), new Vector2(1000f, 60f));
-            Text story = Label("Story", dim.transform, string.Empty, 30, TextAnchor.UpperLeft, TextColor, new Vector2(0.5f, 0.5f), new Vector2(170f, 20f), new Vector2(1000f, 380f));
-            story.lineSpacing = 1.25f;
-            Button close = Button("Close", dim.transform, "돌아가기", new Vector2(0.5f, 0.5f), new Vector2(0f, -400f), new Vector2(320f, 76f), out Text closeLabel, 30);
-            Wire(profileUI, "root", dim.gameObject);
-            WireArray(profileUI, "entryButtons", buttons);
-            WireArray(profileUI, "entryLabels", labels);
-            Wire(profileUI, "nameText", name);
-            Wire(profileUI, "storyText", story);
-            Wire(profileUI, "closeButton", close);
-            Wire(profileUI, "closeLabel", closeLabel);
-            dim.gameObject.SetActive(false);
-            return profileUI;
-        }
-
         /// <summary>캐릭터 소개 에셋 (CLAUDE.md 3장 초안). 이미 있으면 사용자가 고친 문구를 그대로 둔다.</summary>
-        private static Object[] BuildProfiles()
+        internal static Object[] BuildProfiles()
         {
             const string directory = "Assets/Data/Characters";
             EnsureFolder(directory);
@@ -443,19 +413,23 @@ namespace LastGamble.EditorTools
             return profiles;
         }
 
-        private static void BuildPauseMenu(Transform ui)
+        private static void BuildPauseMenu(Transform ui, SceneRefs refs)
         {
             RectTransform host = Stretch("PauseMenu", ui);
             var menu = host.gameObject.AddComponent<PauseMenu>();
             Image dim = StretchPanel("Root", host, new Color(0f, 0f, 0f, 0.8f));
-            Label("Title", dim.transform, "일시정지", 48, TextAnchor.MiddleCenter, AccentColor, new Vector2(0.5f, 0.5f), new Vector2(0f, 200f), new Vector2(800f, 70f));
-            Button resume = Button("Resume", dim.transform, "계속", new Vector2(0.5f, 0.5f), new Vector2(0f, 60f), new Vector2(320f, 72f), out _);
-            Button title = Button("Title", dim.transform, "타이틀로", new Vector2(0.5f, 0.5f), new Vector2(0f, -40f), new Vector2(320f, 72f), out _);
-            Button quit = Button("Quit", dim.transform, "게임 종료", new Vector2(0.5f, 0.5f), new Vector2(0f, -140f), new Vector2(320f, 72f), out _);
+            Label("Title", dim.transform, "일시정지", 48, TextAnchor.MiddleCenter, AccentColor, new Vector2(0.5f, 0.5f), new Vector2(0f, 230f), new Vector2(800f, 70f));
+            Button resume = Button("Resume", dim.transform, "계속", new Vector2(0.5f, 0.5f), new Vector2(0f, 100f), new Vector2(320f, 72f), out _);
+            Button settings = Button("Settings", dim.transform, "설정", new Vector2(0.5f, 0.5f), new Vector2(0f, 0f), new Vector2(320f, 72f), out _);
+            Button title = Button("Title", dim.transform, "타이틀로", new Vector2(0.5f, 0.5f), new Vector2(0f, -100f), new Vector2(320f, 72f), out _);
+            Button quit = Button("Quit", dim.transform, "게임 종료", new Vector2(0.5f, 0.5f), new Vector2(0f, -200f), new Vector2(320f, 72f), out _);
+            refs.Settings = MenuPanelBuilder.BuildSettingsPanel(ui, null);
             Wire(menu, "root", dim.gameObject);
             Wire(menu, "resumeButton", resume);
+            Wire(menu, "settingsButton", settings);
             Wire(menu, "titleButton", title);
             Wire(menu, "quitButton", quit);
+            Wire(menu, "settingsPanel", refs.Settings);
             dim.gameObject.SetActive(false);
         }
 
@@ -496,6 +470,7 @@ namespace LastGamble.EditorTools
         private static void BuildTableView(GameArt art, SceneRefs refs)
         {
             refs.Audio = Empty("Audio", null, Vector3.zero).AddComponent<AudioDirector>();
+            Wire(refs.Settings, "audioDirector", refs.Audio);
             var tableView = refs.Layout.gameObject.AddComponent<TableView>();
             Wire(tableView, "audioDirector", refs.Audio);
             Wire(tableView, "layout", refs.Layout);
@@ -535,7 +510,6 @@ namespace LastGamble.EditorTools
             Wire(flow, "subtitle", refs.Subtitle);
             Wire(flow, "fader", refs.Fader);
             Wire(flow, "choicePanel", refs.Choice);
-            Wire(flow, "profileUI", refs.Profiles);
             WireArray(flow, "profiles", BuildProfiles());
             Wire(flow, "cameraDirector", refs.Director);
             Wire(flow, "endingAnchor", refs.EndingAnchor);
@@ -605,7 +579,7 @@ namespace LastGamble.EditorTools
             public BettingUI Betting;
             public ScreenFader Fader;
             public ChoicePanel Choice;
-            public ProfileUI Profiles;
+            public SettingsPanel Settings;
             public TableView Table;
             public AudioDirector Audio;
             public MatchController Match;

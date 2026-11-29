@@ -17,16 +17,19 @@ namespace LastGamble.Game
         Starting,
         Intro,
         Match,
-        Lobby,
-        Profiles,
+
+        /// <summary>이긴 직후: 진 상대가 어둠 속으로 끌려가고 다음 상대가 앉는다.</summary>
+        Transition,
         GameOver,
         Ending,
         Finished,
     }
 
     /// <summary>
-    /// 게임 전체 흐름 (CLAUDE.md 2장): 인트로 → [승부: 플레이어 2] → 로비 → [플레이어 3] → 로비 → [플레이어 4] → 로비 → [사신] → 엔딩 → 타이틀.
+    /// 게임 전체 흐름 (CLAUDE.md 2장): 인트로 → [승부: 플레이어 2] → [플레이어 3] → [플레이어 4] → [사신] → 엔딩 → 타이틀.
+    /// 이기면 승리 문구·로비 없이 진 상대가 어둠 속으로 끌려가고 곧바로 다음 상대와 승부한다 (플레이테스트 피드백).
     /// 승부에서 지면 게임오버 → "다시 도전"으로 같은 상대와 처음부터 다시 한다.
+    /// 캐릭터 소개는 타이틀 화면에서 본다 (이긴 상대는 SaveData에 기록되어 열린다).
     /// </summary>
     public sealed class GameFlowManager : MonoBehaviour
     {
@@ -41,8 +44,7 @@ namespace LastGamble.Game
         [SerializeField] private SubtitleUI subtitle;
         [SerializeField] private ScreenFader fader;
         [SerializeField] private ChoicePanel choicePanel;
-        [SerializeField] private ProfileUI profileUI;
-        [Tooltip("캐릭터 소개 (Assets/Data/Characters)")]
+        [Tooltip("캐릭터 소개 (Assets/Data/Characters). 엔딩 뒤 주인공의 사연을 보여 줄 때 쓴다")]
         [SerializeField] private CharacterProfile[] profiles;
         [SerializeField] private TextAsset introText;
         [SerializeField] private TextAsset endingText;
@@ -90,6 +92,7 @@ namespace LastGamble.Game
             Debug.Log("[GameFlow] 시드 " + Seed);
 
             _auto = autoPlay || (Test != null && Test.AutoPlay) || LaunchOptions.AutoPlay;
+            SaveData.Enabled = Test == null && !LaunchOptions.AutoPlay; // 자동 진행은 실제 해금 기록을 건드리지 않는다
             if (Test != null && Test.Pace > 0f)
             {
                 matchController.Pace = Test.Pace;
@@ -144,10 +147,10 @@ namespace LastGamble.Game
                 }
 
                 _defeated.Add(opponent);
+                SaveData.MarkDefeated(opponent);
                 if (i < Gauntlet.Length - 1)
                 {
-                    yield return matchController.SayDealer(matchController.Lines.Get("player_won_match", "운이 좋군. 다음은 어떨까."), 2.2f);
-                    yield return Lobby(opponent, Gauntlet[i + 1]);
+                    yield return NextOpponent(Gauntlet[i + 1]);
                 }
             }
 
@@ -190,40 +193,26 @@ namespace LastGamble.Game
             hud.SetVisible(true);
         }
 
-        private IEnumerator Lobby(OpponentId defeated, OpponentId next)
+        /// <summary>
+        /// 이긴 직후 (플레이테스트 피드백): 승리 문구·사신 대사·로비 없이, 진 상대가 의자째 어둠 속으로 끌려가 사라진다.
+        /// 조명이 깜빡이며 꺼진 사이에 테이블이 정리되고, 다음 상대가 어둠 속에서 다가와 앉으면 조명이 다시 켜진다.
+        /// </summary>
+        private IEnumerator NextOpponent(OpponentId next)
         {
-            State = GameFlowState.Lobby;
-            string body = OpponentInfo.DisplayName(defeated) + "의 촛불이 모두 꺼졌다.\n\n다음 상대: " + OpponentInfo.DisplayName(next);
-            if (next == OpponentId.Reaper)
+            State = GameFlowState.Transition;
+            yield return matchController.TakeDefeatedOpponent();
+            FlowStep?.Invoke("OpponentTaken");
+
+            if (cameraDirector != null)
             {
-                body += "\n사신전 규칙: 공용 카드는 두 번째 베팅이 끝난 뒤에 공개된다.";
+                yield return cameraDirector.FadeLamp(0.05f, 0.9f, true);
             }
 
-            bool viewedProfiles = false;
-            while (true)
+            yield return matchController.BringOpponent(next);
+            if (cameraDirector != null)
             {
-                int choice = 0;
-                yield return choicePanel.Show("살아남았다", body, new[] { "다음 승부", "캐릭터 소개" }, index => choice = index, _auto ? 1.5f : -1f);
-                if (_auto && Test != null && Test.ViewProfilesInLobby && !viewedProfiles)
-                {
-                    choice = 1;
-                }
-
-                if (choice != 1)
-                {
-                    break;
-                }
-
-                // 캐릭터 소개: 이긴 상대의 사연만 열린다
-                viewedProfiles = true;
-                State = GameFlowState.Profiles;
-                yield return profileUI.Show(profiles, profile => profile.IsUnlocked(_defeated, false), CharacterProfile.FromOpponent(defeated), "돌아가기", _auto ? 1.5f : -1f);
-                State = GameFlowState.Lobby;
+                yield return cameraDirector.FadeLamp(1f, 1.2f, true);
             }
-
-            yield return fader.FadeTo(1f, 0.6f);
-            matchController.PrepareTable(next);
-            yield return fader.FadeTo(0f, 0.8f);
         }
 
         private IEnumerator GameOver(OpponentId opponent, Action<bool> onRetry)
@@ -293,9 +282,15 @@ namespace LastGamble.Game
                 matchController.Audio.StopAll();
             }
 
-            // 주인공의 사연은 엔딩 후에 열린다 (CLAUDE.md 2장)
-            yield return profileUI.Show(profiles, profile => true, CharacterId.Protagonist, "계속", _auto ? 1.5f : -1f);
-            yield return choicePanel.Show("Last Gamble", "끝까지 함께해 주셔서 고맙습니다.", new[] { "타이틀로" }, null, _auto ? 1f : -1f);
+            // 주인공의 사연은 엔딩 후에 열린다 (CLAUDE.md 2장). 타이틀의 캐릭터 소개에서도 모두 열린다
+            SaveData.MarkEndingSeen();
+            CharacterProfile protagonist = FindProfile(CharacterId.Protagonist);
+            if (protagonist != null)
+            {
+                yield return choicePanel.Show(protagonist.Title, protagonist.Story, new[] { "계속" }, null, _auto ? 1.5f : -1f);
+            }
+
+            yield return choicePanel.Show("Last Gamble", "끝까지 함께해 주셔서 고맙습니다.\n캐릭터 소개가 모두 열렸다.", new[] { "타이틀로" }, null, _auto ? 1f : -1f);
             State = GameFlowState.Finished;
             Debug.Log("[GameFlow] 엔딩 완료");
 
@@ -309,6 +304,24 @@ namespace LastGamble.Game
             {
                 PauseMenu.GoToTitle();
             }
+        }
+
+        private CharacterProfile FindProfile(CharacterId id)
+        {
+            if (profiles == null)
+            {
+                return null;
+            }
+
+            foreach (CharacterProfile profile in profiles)
+            {
+                if (profile != null && profile.Id == id)
+                {
+                    return profile;
+                }
+            }
+
+            return null;
         }
 
         private static void LogDecision(BetDecisionContext context, AIDecision decision)
@@ -326,9 +339,6 @@ namespace LastGamble.Game
 
             /// <summary>연전을 이 상대부터 시작한다.</summary>
             public OpponentId StartAt = OpponentId.Player2;
-
-            /// <summary>첫 로비에서 캐릭터 소개를 한 번 열어 본다.</summary>
-            public bool ViewProfilesInLobby;
         }
     }
 }
