@@ -249,6 +249,26 @@ namespace LastGamble.AI
             return Math.Max(1, Math.Min(max, bullets - reserve));
         }
 
+        /// <summary>
+        /// 상대가 포기했을 때 쏠지 (최대 1발, CLAUDE.md 5-2): 1발을 쓰고도 남길 총알(성향의 최소치)보다 많이 남으면 쏜다.
+        /// 끝내기 성향이면 상대 촛불이 1개일 때 총알이 있는 한 쏜다. 쏘면 넣을 수, 안 쏘면 0을 돌려준다.
+        /// </summary>
+        public static int ChooseFoldShot(int bullets, int maxLoad, int targetCandles, AIPersonality personality)
+        {
+            if (maxLoad <= 0 || bullets <= 0)
+            {
+                return 0;
+            }
+
+            int load = Math.Min(maxLoad, bullets);
+            if (personality.FinishWhenTargetLow && targetCandles <= 1)
+            {
+                return load;
+            }
+
+            return bullets - load >= personality.ReserveMin ? load : 0;
+        }
+
         /// <summary>각성제: 장전이 3발 이상일 때 쓴다 (CLAUDE.md 5-3).</summary>
         public static bool ChooseStimulant(int load, bool canUse, AIPersonality personality)
         {

@@ -23,7 +23,10 @@ namespace LastGamble.Core
         /// <summary>다음 Advance(): 쇼다운 (족보 판정, 걸린 총알 정산).</summary>
         Showdown,
 
-        /// <summary>쇼다운 승자가 리볼버로 패자를 쏜다. Fire()를 기다린다 (각성제는 이때 쓴다).</summary>
+        /// <summary>
+        /// 이긴 쪽이 리볼버로 진 쪽을 쏜다. Fire()를 기다린다.
+        /// 쇼다운 승자는 반드시 쏜다 (1~6발, 각성제 가능). 상대가 포기했으면 쏠지 말지 고른다 (최대 1발, 안 쏘면 DeclineShot()).
+        /// </summary>
         Firing,
 
         /// <summary>판이 끝났다 (총알 지급까지). Result를 확인한다.</summary>
@@ -84,7 +87,7 @@ namespace LastGamble.Core
         /// <summary>쇼다운 때의 상대 족보 (포기로 끝났으면 null — 카드 공개 없음).</summary>
         public HandValue? OpponentHand { get; }
 
-        /// <summary>쇼다운 승자의 발사 (포기·무승부면 null).</summary>
+        /// <summary>이긴 쪽의 발사 (무승부, 또는 포기한 상대를 쏘지 않았으면 null).</summary>
         public ShotResult Shot { get; internal set; }
 
         /// <summary>판이 끝날 때 이 자리가 받은 총알 (+3, 포기한 쪽은 +2).</summary>
@@ -107,8 +110,8 @@ namespace LastGamble.Core
     /// <summary>
     /// 한 판 (CLAUDE.md 4-4, 총알 룰렛): 배분 → 첫 번째 베팅 → 공용 카드 공개 → 두 번째 베팅 → 쇼다운 → 발사 → 총알 지급.
     /// 사신전 특수 규칙(communityAfterSecondBetting)이면 공용 카드를 두 번째 베팅이 끝난 뒤에 공개한다.
-    /// 베팅 중 누군가 포기하면 즉시 끝나고 걸린 총알은 상대가 가져간다 (카드 공개·발사 없음).
-    /// 무승부면 걸린 총알을 각자 돌려받고 발사는 없다.
+    /// 베팅 중 누군가 포기하면 걸린 총알은 상대가 가져가고 카드는 공개하지 않는다. 이긴 쪽은 원하면 최대 1발로 쏠 수 있다
+    /// (RuleConfig.FoldShotMaxLoad, 각성제 불가). 무승부면 걸린 총알을 각자 돌려받고 발사는 없다.
     /// </summary>
     public sealed class HandState
     {
@@ -156,7 +159,7 @@ namespace LastGamble.Core
 
         public bool IsBetting => Phase == HandPhase.FirstBetting || Phase == HandPhase.SecondBetting;
 
-        /// <summary>쇼다운 승자의 발사를 기다리는 중인지.</summary>
+        /// <summary>이긴 쪽의 발사(또는 포기한 상대를 쏠지 고르기)를 기다리는 중인지.</summary>
         public bool IsAwaitingShot => Phase == HandPhase.Firing;
 
         /// <summary>쏠 자리 (발사 단계가 아니면 null).</summary>
@@ -275,14 +278,40 @@ namespace LastGamble.Core
 
         // ------------------------------------------------------------------ 발사 (CLAUDE.md 4-9)
 
-        /// <summary>쏠 자리가 장전할 수 있는 최대 수 (6발, 가진 총알이 적으면 가진 만큼).</summary>
+        /// <summary>포기한 상대를 쏠지 고르는 중인지 (쏘지 않아도 된다, 최대 FoldShotMaxLoad발, 각성제 불가).</summary>
+        public bool IsFoldShot => Phase == HandPhase.Firing && Result.Reason == HandEndReason.Fold;
+
+        /// <summary>
+        /// 쏠 자리가 장전할 수 있는 최대 수: 6발 (가진 총알이 적으면 가진 만큼).
+        /// 포기한 상대를 쏠 때는 RuleConfig.FoldShotMaxLoad (기본 1발)까지.
+        /// </summary>
         public int MaxLoad
         {
             get
             {
                 Seat? shooter = Shooter;
-                return shooter.HasValue ? Math.Min(Revolver.Chambers, _bullets.Get(shooter.Value)) : 0;
+                if (!shooter.HasValue)
+                {
+                    return 0;
+                }
+
+                int max = Math.Min(Revolver.Chambers, _bullets.Get(shooter.Value));
+                return IsFoldShot ? Math.Min(max, _rules.FoldShotMaxLoad) : max;
             }
+        }
+
+        /// <summary>
+        /// 포기한 상대를 쏘지 않기로 한다 (총알을 아낀다). 판이 끝나고 총알을 지급한다.
+        /// 쇼다운 승자는 반드시 쏴야 하므로 쓸 수 없다.
+        /// </summary>
+        public void DeclineShot()
+        {
+            if (!IsFoldShot)
+            {
+                throw new InvalidOperationException("포기한 상대를 쏠 때만 쏘지 않을 수 있다 (쇼다운 승자는 반드시 쏜다).");
+            }
+
+            Finish();
         }
 
         /// <summary>이번 발사에서 방아쇠를 당길 횟수 (1 + 이번 판에 쓴 각성제).</summary>
@@ -296,7 +325,7 @@ namespace LastGamble.Core
         }
 
         /// <summary>
-        /// 쇼다운 승자가 load발(1~6, 가진 총알까지)을 넣고 실린더를 돌려 패자에게 쏜다.
+        /// 이긴 쪽이 load발(1~MaxLoad)을 넣고 실린더를 돌려 진 쪽에게 쏜다.
         /// 맞을 때마다 패자 촛불 -1 (각성제로 두 번째 방아쇠도 맞으면 -1 더, 패자 촛불이 0이 되면 멈춘다).
         /// 넣은 총알은 맞았든 아니든 모두 사라진다. 발사 뒤 총알 지급까지 마치고 판이 끝난다.
         /// </summary>
@@ -391,7 +420,7 @@ namespace LastGamble.Core
             switch (item)
             {
                 case ItemType.Stimulant:
-                    return Phase == HandPhase.Firing && Shooter == seat;
+                    return Phase == HandPhase.Firing && Shooter == seat && !IsFoldShot; // 포기한 상대에게는 방아쇠 한 번뿐
                 case ItemType.Lighter:
                     return IsBetting && CurrentRound.CurrentActor == seat && _candles.CanRelight(seat);
                 default:
@@ -470,6 +499,14 @@ namespace LastGamble.Core
                 int pot = _bullets.Pot;
                 _bullets.AwardPot(folder.Other());
                 Result = new HandResult(HandEndReason.Fold, folder.Other(), folder, pot, null, null);
+
+                // 이긴 쪽은 원하면 포기한 상대를 최대 1발로 쏠 수 있다 (총알이 없거나 설정이 0이면 생략)
+                if (_rules.FoldShotMaxLoad > 0 && _bullets.Get(folder.Other()) > 0 && _candles.Get(folder) > 0)
+                {
+                    Phase = HandPhase.Firing;
+                    return;
+                }
+
                 Finish();
                 return;
             }

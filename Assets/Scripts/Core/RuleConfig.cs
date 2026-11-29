@@ -15,6 +15,7 @@ namespace LastGamble.Core
         public const int DefaultBulletsPerHand = 3;
         public const int DefaultBulletsAfterFold = 2;
         public const int DefaultMaxRaisesPerRound = 3;
+        public const int DefaultFoldShotMaxLoad = 1;
 
         /// <summary>리볼버 실린더의 약실 수 (= 한 번에 넣을 수 있는 최대 총알).</summary>
         public const int ChamberCount = 6;
@@ -29,8 +30,15 @@ namespace LastGamble.Core
             int startingBullets = DefaultStartingBullets,
             int bulletsPerHand = DefaultBulletsPerHand,
             int bulletsAfterFold = DefaultBulletsAfterFold,
-            int maxRaisesPerRound = DefaultMaxRaisesPerRound)
+            int maxRaisesPerRound = DefaultMaxRaisesPerRound,
+            int foldShotMaxLoad = DefaultFoldShotMaxLoad)
         {
+            if (foldShotMaxLoad < 0 || foldShotMaxLoad > ChamberCount)
+            {
+                throw new ArgumentOutOfRangeException(nameof(foldShotMaxLoad), "포기한 상대에게 넣을 수 있는 총알은 0~6발.");
+            }
+
+            FoldShotMaxLoad = foldShotMaxLoad;
             if (playerCandles < 1 || opponentCandles < 1 || reaperCandles < 1)
             {
                 throw new ArgumentOutOfRangeException(nameof(playerCandles), "시작 촛불은 1개 이상이어야 한다.");
@@ -55,7 +63,13 @@ namespace LastGamble.Core
             MaxRaisesPerRound = maxRaisesPerRound;
         }
 
-        /// <summary>기획서 기본값: 촛불 4/4/5, 시작 총알 2, 판마다 +3 (포기하면 +2), 라운드당 레이즈 3회.</summary>
+        /// <summary>
+        /// 상대가 포기했을 때 이긴 쪽이 쏠 수 있는 최대 장전 수 (쏠지 말지는 이긴 쪽이 고른다, 각성제 불가).
+        /// 0이면 포기하면 발사가 없다 (총알 룰렛 첫 규칙). 기본 1발 = 포기해도 17% 확률로 맞을 수 있다.
+        /// </summary>
+        public int FoldShotMaxLoad { get; }
+
+        /// <summary>기획서 기본값: 촛불 4/4/5, 시작 총알 2, 판마다 +3 (포기하면 +2), 라운드당 레이즈 3회, 포기한 상대에게 최대 1발.</summary>
         public static RuleConfig Default => new RuleConfig();
 
         /// <summary>주인공의 시작 촛불.</summary>
@@ -87,7 +101,7 @@ namespace LastGamble.Core
         public override string ToString()
         {
             return "촛불 " + PlayerCandles + "/" + OpponentCandles + "/" + ReaperCandles + ", 총알 시작 " + StartingBullets + " 판마다 +" + BulletsPerHand
-                + " (포기 +" + BulletsAfterFold + "), 레이즈 " + MaxRaisesPerRound + "회";
+                + " (포기 +" + BulletsAfterFold + "), 레이즈 " + MaxRaisesPerRound + "회, 포기한 상대에게 최대 " + FoldShotMaxLoad + "발";
         }
     }
 }
