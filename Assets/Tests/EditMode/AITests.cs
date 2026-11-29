@@ -181,6 +181,62 @@ namespace LastGamble.Tests
             Assert.That(weak.Action, Is.EqualTo(BetAction.CheckCall));
         }
 
+        // ---------------------------------------------------------------
+        // 총알 룰렛 (CLAUDE.md 5-2): 판돈 보정, 리레이즈, 장전 수
+        // ---------------------------------------------------------------
+
+        [Test]
+        public void FacingRaise_MoreBulletsInPot_FoldsMoreEasily()
+        {
+            AIPersonality personality = AIPersonality.Default(OpponentId.Player4); // 포기 기준 0.35
+
+            Assert.That(AIBrain.FoldLine(personality, 0), Is.EqualTo(0.35).Within(1e-9));
+            Assert.That(AIBrain.FoldLine(personality, 4), Is.EqualTo(0.41).Within(1e-9));
+            Assert.That(AIBrain.FoldLine(personality, 20), Is.EqualTo(0.47).Within(1e-9), "최대 +0.12");
+            Assert.That(AIBrain.Choose(0.38, true, AllActions, personality, new GameRandom(1), 0).Action, Is.EqualTo(BetAction.CheckCall));
+            Assert.That(AIBrain.Choose(0.38, true, AllActions, personality, new GameRandom(1), 4).Action, Is.EqualTo(BetAction.Fold));
+        }
+
+        [Test]
+        public void FacingRaise_VeryStrong_ReRaises()
+        {
+            AIPersonality personality = AIPersonality.Default(OpponentId.Player4); // 레이즈 0.65 → 리레이즈 0.75
+
+            Assert.That(AIBrain.Choose(0.80, true, AllActions, personality, new GameRandom(1)).Action, Is.EqualTo(BetAction.Raise));
+            Assert.That(AIBrain.Choose(0.70, true, AllActions, personality, new GameRandom(1)).Action, Is.EqualTo(BetAction.CheckCall));
+            Assert.That(AIBrain.Choose(0.80, true, FacingRaiseActions, personality, new GameRandom(1)).Action, Is.EqualTo(BetAction.CheckCall), "한도가 차면 콜");
+        }
+
+        [Test]
+        public void ChooseLoad_CautiousKeepsTwo_AggressiveLoadsMax()
+        {
+            var random = new GameRandom(1);
+
+            Assert.That(AIBrain.ChooseLoad(5, 4, AIPersonality.Default(OpponentId.Player2), random), Is.EqualTo(3), "주부: 2발 남김");
+            Assert.That(AIBrain.ChooseLoad(9, 4, AIPersonality.Default(OpponentId.Player2), random), Is.EqualTo(6), "최대 6발");
+            Assert.That(AIBrain.ChooseLoad(2, 4, AIPersonality.Default(OpponentId.Player2), random), Is.EqualTo(1), "최소 1발");
+            Assert.That(AIBrain.ChooseLoad(5, 4, AIPersonality.Default(OpponentId.Player3), random), Is.EqualTo(5), "건달: 최대한");
+            Assert.That(AIBrain.ChooseLoad(5, 4, AIPersonality.Default(OpponentId.Player4), random), Is.EqualTo(4), "사업가: 1발 남김");
+            Assert.That(AIBrain.ChooseLoad(5, 1, AIPersonality.Default(OpponentId.Player4), random), Is.EqualTo(5), "사업가: 상대 촛불 1개면 끝내기");
+            Assert.That(AIBrain.ChooseLoad(5, 1, AIPersonality.Default(OpponentId.Player2), random), Is.EqualTo(3), "주부는 끝내기를 하지 않는다");
+            Assert.That(AIBrain.ChooseLoad(1, 4, AIPersonality.Default(OpponentId.Player2), random), Is.EqualTo(1));
+        }
+
+        [Test]
+        public void ChooseLoad_ReaperMixesZeroOrOneReserve()
+        {
+            var random = new GameRandom(5);
+            var seen = new HashSet<int>();
+            for (int i = 0; i < 200; i++)
+            {
+                int load = AIBrain.ChooseLoad(5, 4, AIPersonality.Default(OpponentId.Reaper), random);
+                Assert.That(load, Is.InRange(4, 5));
+                seen.Add(load);
+            }
+
+            Assert.That(seen.Count, Is.EqualTo(2), "0발 또는 1발을 남긴다");
+        }
+
         [Test]
         public void AggressiveOpponent_RaisesMoreOften_ThanCautiousOne()
         {
@@ -199,7 +255,9 @@ namespace LastGamble.Tests
             Assert.That(summary.Matches, Is.EqualTo(10));
             Assert.That(summary.PlayerWinRate, Is.InRange(0.0, 1.0));
             Assert.That(summary.AverageHands, Is.GreaterThan(0));
-            Assert.That(summary.ItemsPerHand(Seat.Opponent), Is.GreaterThan(0), "플레이어 3전에는 아이템이 쓰여야 한다");
+            Assert.That(summary.ItemsPerHand(Seat.Opponent), Is.GreaterThan(0), "아이템이 쓰여야 한다");
+            Assert.That(summary.ShotsPerHand, Is.GreaterThan(0), "쇼다운 승자는 쏜다");
+            Assert.That(summary.AverageLoad(Seat.Opponent), Is.InRange(1.0, 6.0));
             StringAssert.StartsWith("test,10,", summary.ToCsv());
         }
 
@@ -221,7 +279,7 @@ namespace LastGamble.Tests
             {
                 Deck deck = Deck.CreateShuffled(deckRandom);
                 var hole = new List<Card> { deck.Draw(), deck.Draw() };
-                AIDecision decision = AIBrain.Decide(hole, null, null, false, AllActions, personality, choiceRandom, 200);
+                AIDecision decision = AIBrain.Decide(hole, null, null, false, AllActions, personality, choiceRandom, potBullets: 0, iterations: 200);
                 if (decision.Action == BetAction.Raise)
                 {
                     raises++;

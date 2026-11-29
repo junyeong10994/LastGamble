@@ -15,6 +15,12 @@ namespace LastGamble.AI
         public readonly int[] Bluffs = new int[2];
         public readonly int[] ItemsUsed = new int[2];
         public readonly int[] Swaps = new int[2];
+
+        /// <summary>이 자리가 쏜 횟수 / 넣은 총알 합 / 맞혀서 끈 촛불 / 쓴 각성제.</summary>
+        public readonly int[] Shots = new int[2];
+        public readonly int[] Loaded = new int[2];
+        public readonly int[] CandlesHit = new int[2];
+        public readonly int[] Stimulants = new int[2];
     }
 
     /// <summary>
@@ -23,7 +29,7 @@ namespace LastGamble.AI
     /// </summary>
     public static class MatchSimulator
     {
-        public static SimulatedMatch Run(MatchConfig config, AIPersonality playerSeat, AIPersonality opponentSeat, IRandom random, int iterations = 200)
+        public static SimulatedMatch Run(MatchConfig config, AIPersonality playerSeat, AIPersonality opponentSeat, IRandom random, int iterations = 200, ItemConfig itemConfig = null)
         {
             if (config == null)
             {
@@ -31,7 +37,7 @@ namespace LastGamble.AI
             }
 
             var record = new SimulatedMatch();
-            var match = new MatchState(config, random);
+            var match = new MatchState(config, random, null, itemConfig);
             match.DecideTurnOrder();
             int guard = 0;
             while (!match.IsOver)
@@ -52,56 +58,28 @@ namespace LastGamble.AI
                         continue;
                     }
 
-                    AIPersonality personality = grant.Seat == Seat.Player ? playerSeat : opponentSeat;
                     ItemType? discard = AIBrain.ChooseSwap(match.Items.Get(grant.Seat), match.Items.GetSwapOptions(grant.Seat, grant.Item), grant.Item,
-                        match.Candles.GetOwned(grant.Seat), match.Candles.GetStarting(grant.Seat));
+                        match.Candles.Get(grant.Seat), match.Candles.GetStarting(grant.Seat));
                     if (discard.HasValue && match.Items.Replace(grant.Seat, discard.Value, grant.Item))
                     {
                         record.Swaps[(int)grant.Seat]++;
                     }
                 }
+
                 while (!hand.IsComplete)
                 {
-                    if (!hand.IsBetting)
+                    if (hand.IsBetting)
+                    {
+                        Bet(hand, playerSeat, opponentSeat, random, iterations, record);
+                    }
+                    else if (hand.IsAwaitingShot)
+                    {
+                        Shoot(hand, playerSeat, opponentSeat, random, record);
+                    }
+                    else
                     {
                         hand.Advance();
-                        continue;
                     }
-
-                    Seat actor = hand.CurrentRound.CurrentActor;
-                    AIPersonality personality = actor == Seat.Player ? playerSeat : opponentSeat;
-                    double equity = HandStrengthEstimator.Estimate(hand.GetHoleCards(actor), hand.Community, hand.GetPeekedCard(actor), random, iterations);
-
-                    if (!hand.GetUsedItem(actor).HasValue)
-                    {
-                        ItemType? item = AIBrain.ChooseItem(hand.GetUsableItems(actor), hand.Candles.Get(actor), equity, personality, random);
-                        if (item.HasValue)
-                        {
-                            hand.UseItem(actor, item.Value, random);
-                            record.ItemsUsed[(int)actor]++;
-                            if (item.Value == ItemType.Cigarette)
-                            {
-                                equity = HandStrengthEstimator.Estimate(hand.GetHoleCards(actor), hand.Community, hand.GetPeekedCard(actor), random, iterations);
-                            }
-                        }
-                    }
-
-                    AIDecision decision = AIBrain.Choose(equity, hand.CurrentRound.IsFacingRaise, hand.CurrentRound.GetLegalActions(), personality, random);
-                    if (decision.Action == BetAction.Raise)
-                    {
-                        record.Raises[(int)actor]++;
-                    }
-                    else if (decision.Action == BetAction.Fold)
-                    {
-                        record.Folds[(int)actor]++;
-                    }
-
-                    if (decision.IsBluff)
-                    {
-                        record.Bluffs[(int)actor]++;
-                    }
-
-                    hand.Bet(actor, decision.Action);
                 }
 
                 if (hand.Result.Reason == HandEndReason.Showdown)
@@ -114,14 +92,73 @@ namespace LastGamble.AI
             return record;
         }
 
+        private static void Bet(HandState hand, AIPersonality playerSeat, AIPersonality opponentSeat, IRandom random, int iterations, SimulatedMatch record)
+        {
+            Seat actor = hand.CurrentRound.CurrentActor;
+            AIPersonality personality = actor == Seat.Player ? playerSeat : opponentSeat;
+            double equity = HandStrengthEstimator.Estimate(hand.GetHoleCards(actor), hand.Community, hand.GetPeekedCard(actor), random, iterations);
+
+            // 종류가 다르면 한 차례에 여러 개를 쓸 수 있다
+            for (int attempt = 0; attempt < 3; attempt++)
+            {
+                ItemType? item = AIBrain.ChooseItem(hand.GetUsableItems(actor), hand.Candles.Get(actor), equity, personality, hand.GetPeekedCard(actor) != null);
+                if (!item.HasValue)
+                {
+                    break;
+                }
+
+                hand.UseItem(actor, item.Value, random);
+                record.ItemsUsed[(int)actor]++;
+                if (item.Value == ItemType.Cigarette)
+                {
+                    equity = HandStrengthEstimator.Estimate(hand.GetHoleCards(actor), hand.Community, hand.GetPeekedCard(actor), random, iterations);
+                }
+            }
+
+            AIDecision decision = AIBrain.Choose(equity, hand.CurrentRound.IsFacingRaise, hand.CurrentRound.GetLegalActions(), personality, random, hand.Bullets.Pot);
+            if (decision.Action == BetAction.Raise)
+            {
+                record.Raises[(int)actor]++;
+            }
+            else if (decision.Action == BetAction.Fold)
+            {
+                record.Folds[(int)actor]++;
+            }
+
+            if (decision.IsBluff)
+            {
+                record.Bluffs[(int)actor]++;
+            }
+
+            hand.Bet(actor, decision.Action);
+        }
+
+        private static void Shoot(HandState hand, AIPersonality playerSeat, AIPersonality opponentSeat, IRandom random, SimulatedMatch record)
+        {
+            Seat shooter = hand.Shooter.Value;
+            AIPersonality personality = shooter == Seat.Player ? playerSeat : opponentSeat;
+            int load = AIBrain.ChooseLoad(hand.Bullets.Get(shooter), hand.Candles.Get(shooter.Other()), personality, random);
+            if (AIBrain.ChooseStimulant(load, hand.CanUseItem(shooter, ItemType.Stimulant), personality))
+            {
+                hand.UseItem(shooter, ItemType.Stimulant, random);
+                record.ItemsUsed[(int)shooter]++;
+                record.Stimulants[(int)shooter]++;
+            }
+
+            ShotResult shot = hand.Fire(load, random);
+            record.Shots[(int)shooter]++;
+            record.Loaded[(int)shooter] += load;
+            record.CandlesHit[(int)shooter] += shot.CandlesLost;
+        }
+
         /// <summary>여러 승부를 돌려 요약한다.</summary>
-        public static SimulationSummary RunMany(string name, MatchConfig config, AIPersonality playerSeat, AIPersonality opponentSeat, int matches, int seed, int iterations = 200)
+        public static SimulationSummary RunMany(string name, MatchConfig config, AIPersonality playerSeat, AIPersonality opponentSeat, int matches, int seed, int iterations = 200, ItemConfig itemConfig = null)
         {
             var random = new GameRandom(seed);
             var summary = new SimulationSummary(name, matches);
             for (int i = 0; i < matches; i++)
             {
-                summary.Add(Run(config, playerSeat, opponentSeat, random, iterations));
+                summary.Add(Run(config, playerSeat, opponentSeat, random, iterations, itemConfig));
             }
 
             return summary;
@@ -151,6 +188,21 @@ namespace LastGamble.AI
 
         public double AverageHands => Average(m => m.Hands);
 
+        /// <summary>가장 오래 걸린 승부의 판 수.</summary>
+        public int MaxHands
+        {
+            get
+            {
+                int max = 0;
+                foreach (SimulatedMatch match in _matches)
+                {
+                    max = Math.Max(max, match.Hands);
+                }
+
+                return max;
+            }
+        }
+
         public double ShowdownRate => Ratio(m => m.Showdowns, m => m.Hands);
 
         public double RaisesPerHand(Seat seat) => Ratio(m => m.Raises[(int)seat], m => m.Hands);
@@ -161,8 +213,19 @@ namespace LastGamble.AI
 
         public double ItemsPerHand(Seat seat) => Ratio(m => m.ItemsUsed[(int)seat], m => m.Hands);
 
+        /// <summary>쏠 때 평균 장전 수.</summary>
+        public double AverageLoad(Seat seat) => Ratio(m => m.Loaded[(int)seat], m => m.Shots[(int)seat]);
+
+        /// <summary>쏠 때마다 평균으로 끈 촛불 수.</summary>
+        public double CandlesPerShot(Seat seat) => Ratio(m => m.CandlesHit[(int)seat], m => m.Shots[(int)seat]);
+
+        /// <summary>전체 발사 중 맞은 비율 (끈 촛불 ÷ 발사, 각성제로 2개를 끄면 1을 넘을 수 있다).</summary>
+        public double CandlesPerShotAll => Ratio(m => m.CandlesHit[0] + m.CandlesHit[1], m => m.Shots[0] + m.Shots[1]);
+
+        public double ShotsPerHand => Ratio(m => m.Shots[0] + m.Shots[1], m => m.Hands);
+
         public static string CsvHeader =>
-            "matchup,matches,player_win_rate,avg_hands,showdown_rate,player_raise_per_hand,opponent_raise_per_hand,player_fold_per_hand,opponent_fold_per_hand,opponent_bluff_per_hand,player_items_per_hand,opponent_items_per_hand";
+            "matchup,matches,player_win_rate,avg_hands,max_hands,showdown_rate,shots_per_hand,candles_per_shot,player_avg_load,opponent_avg_load,player_raise_per_hand,opponent_raise_per_hand,player_fold_per_hand,opponent_fold_per_hand,opponent_bluff_per_hand,player_items_per_hand,opponent_items_per_hand";
 
         public void Add(SimulatedMatch match)
         {
@@ -180,7 +243,12 @@ namespace LastGamble.AI
                 Matches.ToString(),
                 F(PlayerWinRate),
                 F(AverageHands),
+                MaxHands.ToString(),
                 F(ShowdownRate),
+                F(ShotsPerHand),
+                F(CandlesPerShotAll),
+                F(AverageLoad(Seat.Player)),
+                F(AverageLoad(Seat.Opponent)),
                 F(RaisesPerHand(Seat.Player)),
                 F(RaisesPerHand(Seat.Opponent)),
                 F(FoldsPerHand(Seat.Player)),

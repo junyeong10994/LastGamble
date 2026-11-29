@@ -4,251 +4,215 @@ using NUnit.Framework;
 
 namespace LastGamble.Tests
 {
+    /// <summary>총알로 하는 베팅 라운드 (CLAUDE.md 4-5): 1발씩 레이즈, 리레이즈 가능, 한 라운드에 레이즈 최대 3회.</summary>
     public class BettingRoundTests
     {
         private const Seat P = Seat.Player;
         private const Seat O = Seat.Opponent;
 
-        /// <summary>촛불 5/5에서 참가비 1개씩 낸 상태 (각 4개, 판돈 2).</summary>
-        private static CandleLedger AfterAntes(int player = 5, int opponent = 5)
+        private static BettingRound NewRound(Seat first, int playerBullets = 5, int opponentBullets = 5, int maxRaises = 3)
         {
-            var candles = new CandleLedger(player, opponent);
-            candles.Bet(P, 1);
-            candles.Bet(O, 1);
-            return candles;
+            return new BettingRound(first, new BulletLedger(playerBullets, opponentBullets), maxRaises);
         }
 
         [Test]
-        public void CheckCheck_EndsRound_NoCandlesMoved()
+        public void CheckCheck_EndsRound_NoBullets()
         {
-            CandleLedger candles = AfterAntes();
-            var round = new BettingRound(P, candles);
+            var bullets = new BulletLedger(5, 5);
+            var round = new BettingRound(P, bullets);
 
             round.Apply(P, BetAction.CheckCall);
             Assert.That(round.IsComplete, Is.False);
             Assert.That(round.CurrentActor, Is.EqualTo(O));
-
             round.Apply(O, BetAction.CheckCall);
 
             Assert.That(round.IsComplete, Is.True);
-            Assert.That(round.FoldedBy, Is.Null);
-            Assert.That(candles.Pot, Is.EqualTo(2));
+            Assert.That(bullets.Pot, Is.EqualTo(0));
             Assert.That(round.History[0].Move, Is.EqualTo(BetMove.Check));
             Assert.That(round.History[1].Move, Is.EqualTo(BetMove.Check));
         }
 
         [Test]
-        public void CheckRaiseCall_EndsRound_PotGrowsByTwo()
+        public void Raise_PaysOneBullet_CallMatches()
         {
-            CandleLedger candles = AfterAntes();
-            var round = new BettingRound(P, candles);
+            var bullets = new BulletLedger(5, 5);
+            var round = new BettingRound(P, bullets);
 
-            round.Apply(P, BetAction.CheckCall);
-            round.Apply(O, BetAction.Raise);
-            Assert.That(round.CurrentActor, Is.EqualTo(P));
+            BetRecord raise = round.Apply(P, BetAction.Raise);
+            Assert.That(raise.Paid, Is.EqualTo(1));
             Assert.That(round.IsFacingRaise, Is.True);
-
-            BetRecord call = round.Apply(P, BetAction.CheckCall);
+            Assert.That(round.ToCall, Is.EqualTo(1));
+            BetRecord call = round.Apply(O, BetAction.CheckCall);
 
             Assert.That(call.Move, Is.EqualTo(BetMove.Call));
             Assert.That(call.Paid, Is.EqualTo(1));
             Assert.That(round.IsComplete, Is.True);
-            Assert.That(candles.Pot, Is.EqualTo(4));
-            Assert.That(candles.Get(P), Is.EqualTo(3));
-            Assert.That(candles.Get(O), Is.EqualTo(3));
+            Assert.That(bullets.Pot, Is.EqualTo(2));
+            Assert.That(bullets.Get(P), Is.EqualTo(4));
+            Assert.That(bullets.Get(O), Is.EqualTo(4));
         }
 
         [Test]
-        public void CheckRaiseFold_FirstFolds()
+        public void ReRaise_MatchesThenAddsOne()
         {
-            CandleLedger candles = AfterAntes();
-            var round = new BettingRound(P, candles);
+            var bullets = new BulletLedger(5, 5);
+            var round = new BettingRound(P, bullets);
+
+            round.Apply(P, BetAction.Raise); // P 1
+            BetRecord reRaise = round.Apply(O, BetAction.Raise); // O 2 (1 맞추고 1 더)
+
+            Assert.That(reRaise.Move, Is.EqualTo(BetMove.Raise));
+            Assert.That(reRaise.Paid, Is.EqualTo(2));
+            Assert.That(round.CurrentActor, Is.EqualTo(P));
+            Assert.That(round.ToCall, Is.EqualTo(1));
+            Assert.That(round.RaiseCount, Is.EqualTo(2));
+            Assert.That(round.LastRaiser, Is.EqualTo(O));
 
             round.Apply(P, BetAction.CheckCall);
+            Assert.That(round.IsComplete, Is.True);
+            Assert.That(bullets.Pot, Is.EqualTo(4));
+            Assert.That(round.GetRoundBet(P), Is.EqualTo(2));
+            Assert.That(round.GetRoundBet(O), Is.EqualTo(2));
+        }
+
+        [Test]
+        public void MaxThreeRaisesPerRound()
+        {
+            var bullets = new BulletLedger(10, 10);
+            var round = new BettingRound(P, bullets);
+
+            round.Apply(P, BetAction.Raise);
             round.Apply(O, BetAction.Raise);
-            round.Apply(P, BetAction.Fold);
-
-            Assert.That(round.IsComplete, Is.True);
-            Assert.That(round.FoldedBy, Is.EqualTo(P));
-            Assert.That(candles.Pot, Is.EqualTo(3));
-        }
-
-        [Test]
-        public void RaiseCall_EndsRound()
-        {
-            CandleLedger candles = AfterAntes();
-            var round = new BettingRound(P, candles);
-
-            round.Apply(P, BetAction.Raise);
-            Assert.That(round.CurrentActor, Is.EqualTo(O));
-
-            BetRecord call = round.Apply(O, BetAction.CheckCall);
-
-            Assert.That(call.Move, Is.EqualTo(BetMove.Call));
-            Assert.That(round.IsComplete, Is.True);
-            Assert.That(candles.Pot, Is.EqualTo(4));
-        }
-
-        [Test]
-        public void RaiseFold_SecondFolds()
-        {
-            CandleLedger candles = AfterAntes();
-            var round = new BettingRound(P, candles);
-
-            round.Apply(P, BetAction.Raise);
-            round.Apply(O, BetAction.Fold);
-
-            Assert.That(round.FoldedBy, Is.EqualTo(O));
-            Assert.That(candles.Pot, Is.EqualTo(3));
-        }
-
-        [Test]
-        public void Fold_WithoutRaise_IsAllowed()
-        {
-            var round = new BettingRound(P, AfterAntes());
-
-            Assert.That(round.CanFold, Is.True);
-            round.Apply(P, BetAction.Fold);
-
-            Assert.That(round.IsComplete, Is.True);
-            Assert.That(round.FoldedBy, Is.EqualTo(P));
-        }
-
-        [Test]
-        public void SecondCanFold_AfterCheck()
-        {
-            var round = new BettingRound(P, AfterAntes());
-
-            round.Apply(P, BetAction.CheckCall);
-            round.Apply(O, BetAction.Fold);
-
-            Assert.That(round.FoldedBy, Is.EqualTo(O));
-        }
-
-        [Test]
-        public void OnlyOneRaisePerRound_AfterFirstRaises()
-        {
-            var round = new BettingRound(P, AfterAntes());
-
             round.Apply(P, BetAction.Raise);
 
+            Assert.That(round.RaiseCount, Is.EqualTo(3));
+            Assert.That(round.RaisesLeft, Is.EqualTo(0));
             Assert.That(round.CanRaise, Is.False);
-            Assert.That(round.GetLegalActions(), Is.EquivalentTo(new[] { BetAction.CheckCall, BetAction.Fold }));
+            Assert.That(round.GetLegalActions(), Is.EqualTo(new[] { BetAction.CheckCall, BetAction.Fold }));
             Assert.Throws<InvalidOperationException>(() => round.Apply(O, BetAction.Raise));
+
+            round.Apply(O, BetAction.CheckCall);
+            Assert.That(round.IsComplete, Is.True);
+            Assert.That(bullets.Pot, Is.EqualTo(6), "양쪽 3발씩");
         }
 
         [Test]
-        public void OnlyOneRaisePerRound_FirstCannotReRaiseAfterCheckRaise()
+        public void CheckThenRaiseThenReRaise_Allowed()
         {
-            var round = new BettingRound(P, AfterAntes());
+            BettingRound round = NewRound(P);
 
             round.Apply(P, BetAction.CheckCall);
             round.Apply(O, BetAction.Raise);
+            round.Apply(P, BetAction.Raise);
+            Assert.That(round.CurrentActor, Is.EqualTo(O));
+            round.Apply(O, BetAction.CheckCall);
+
+            Assert.That(round.IsComplete, Is.True);
+        }
+
+        [Test]
+        public void NoBullets_CannotRaise()
+        {
+            BettingRound round = NewRound(P, 0, 5);
 
             Assert.That(round.CanRaise, Is.False);
-            Assert.Throws<InvalidOperationException>(() => round.Apply(P, BetAction.Raise));
+            Assert.That(round.GetLegalActions(), Is.EqualTo(new[] { BetAction.CheckCall, BetAction.Fold }));
         }
 
         [Test]
-        public void LegalActions_AtStart_AreAllThree()
+        public void OpponentCannotCall_CannotRaise()
         {
-            var round = new BettingRound(O, AfterAntes());
+            BettingRound round = NewRound(P, 5, 0);
 
-            Assert.That(round.CurrentActor, Is.EqualTo(O));
-            Assert.That(round.GetLegalActions(), Is.EquivalentTo(new[] { BetAction.CheckCall, BetAction.Raise, BetAction.Fold }));
+            Assert.That(round.CanRaise, Is.False, "상대가 받을 총알이 없으면 레이즈할 수 없다");
         }
 
         [Test]
-        public void ActingOutOfTurn_Throws()
+        public void ReRaise_NeedsCallPlusOne()
         {
-            var round = new BettingRound(P, AfterAntes());
+            // O는 2발: 1발 맞추고 1발 더 = 2발이면 리레이즈 가능, 1발이면 콜만
+            BettingRound round = NewRound(P, 5, 1);
+            round.Apply(P, BetAction.Raise);
+
+            Assert.That(round.RaiseCost, Is.EqualTo(2));
+            Assert.That(round.CanRaise, Is.False);
+            Assert.That(round.CanCheckCall, Is.True);
+        }
+
+        [Test]
+        public void ReRaise_RequiresRaiserCanCall()
+        {
+            // P가 1발뿐이면 P가 레이즈한 뒤 O의 리레이즈는 P가 받을 총알이 없어 불가
+            BettingRound round = NewRound(P, 1, 5);
+            round.Apply(P, BetAction.Raise);
+
+            Assert.That(round.CanRaise, Is.False);
+            Assert.That(round.CanCheckCall, Is.True);
+        }
+
+        [Test]
+        public void Fold_AllowedWithoutRaise_EndsRound()
+        {
+            BettingRound round = NewRound(P);
+
+            round.Apply(P, BetAction.Fold);
+
+            Assert.That(round.IsComplete, Is.True);
+            Assert.That(round.FoldedBy, Is.EqualTo(P));
+        }
+
+        [Test]
+        public void Fold_FacingRaise()
+        {
+            var bullets = new BulletLedger(5, 5);
+            var round = new BettingRound(O, bullets);
+            round.Apply(O, BetAction.Raise);
+
+            round.Apply(P, BetAction.Fold);
+
+            Assert.That(round.FoldedBy, Is.EqualTo(P));
+            Assert.That(bullets.Pot, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void WrongActor_Throws()
+        {
+            BettingRound round = NewRound(P);
 
             Assert.Throws<InvalidOperationException>(() => round.Apply(O, BetAction.CheckCall));
         }
 
         [Test]
-        public void ActingAfterComplete_Throws()
+        public void ApplyAfterComplete_Throws()
         {
-            var round = new BettingRound(P, AfterAntes());
+            BettingRound round = NewRound(P);
             round.Apply(P, BetAction.Fold);
 
             Assert.Throws<InvalidOperationException>(() => round.Apply(O, BetAction.CheckCall));
         }
 
         [Test]
-        public void AllIn_WhenMyCandlesAreZero_OnlyCheckAllowed()
+        public void MaxRaisesZero_NoRaise()
         {
-            CandleLedger candles = AfterAntes(player: 1); // 참가비 후 주인공 0개
-            var round = new BettingRound(P, candles);
+            BettingRound round = NewRound(P, 5, 5, 0);
 
-            Assert.That(round.IsAllIn, Is.True);
-            Assert.That(round.GetLegalActions(), Is.EquivalentTo(new[] { BetAction.CheckCall }));
-            Assert.Throws<InvalidOperationException>(() => round.Apply(P, BetAction.Raise));
-            Assert.Throws<InvalidOperationException>(() => round.Apply(P, BetAction.Fold));
-
-            round.Apply(P, BetAction.CheckCall);
-            round.Apply(O, BetAction.CheckCall);
-
-            Assert.That(round.IsComplete, Is.True);
-            Assert.That(candles.Pot, Is.EqualTo(2));
-        }
-
-        [Test]
-        public void AllIn_WhenOpponentCandlesAreZero_NoRaiseForMe()
-        {
-            var round = new BettingRound(P, AfterAntes(opponent: 1));
-
-            Assert.That(round.IsAllIn, Is.True);
             Assert.That(round.CanRaise, Is.False);
         }
 
         [Test]
-        public void RaisingWithLastCandle_NextRoundIsAllIn()
+        public void BothBetEqual_WhenRoundCompletesByCall()
         {
-            CandleLedger candles = AfterAntes(player: 2); // 참가비 후 주인공 1개
-            var first = new BettingRound(P, candles);
-
-            first.Apply(P, BetAction.Raise); // 마지막 촛불로 레이즈
-            Assert.That(candles.Get(P), Is.EqualTo(0));
-            Assert.That(first.GetLegalActions(), Is.EquivalentTo(new[] { BetAction.CheckCall, BetAction.Fold }));
-            first.Apply(O, BetAction.CheckCall);
-
-            var second = new BettingRound(P, candles);
-            Assert.That(second.IsAllIn, Is.True);
-            Assert.That(second.GetLegalActions(), Is.EquivalentTo(new[] { BetAction.CheckCall }));
-        }
-
-        [Test]
-        public void CandleTotal_IsConserved()
-        {
-            CandleLedger candles = AfterAntes();
-            int total = candles.Total;
-            var round = new BettingRound(O, candles);
-
-            round.Apply(O, BetAction.CheckCall);
+            var bullets = new BulletLedger(10, 10);
+            var round = new BettingRound(P, bullets);
+            round.Apply(P, BetAction.CheckCall);
+            round.Apply(O, BetAction.Raise);
             round.Apply(P, BetAction.Raise);
-            round.Apply(O, BetAction.CheckCall);
+            round.Apply(O, BetAction.Raise);
+            round.Apply(P, BetAction.CheckCall);
 
-            Assert.That(candles.Total, Is.EqualTo(total));
-            Assert.That(candles.GetCommitted(P), Is.EqualTo(2));
-            Assert.That(candles.GetCommitted(O), Is.EqualTo(2));
-        }
-
-        [Test]
-        public void CandleLedger_SplitOddPot_Throws()
-        {
-            var candles = new CandleLedger(5, 5);
-            candles.Bet(P, 1);
-
-            Assert.Throws<InvalidOperationException>(() => candles.SplitPot());
-        }
-
-        [Test]
-        public void CandleLedger_BetMoreThanStack_Throws()
-        {
-            var candles = new CandleLedger(1, 5);
-
-            Assert.Throws<InvalidOperationException>(() => candles.Bet(P, 2));
+            Assert.That(round.GetRoundBet(P), Is.EqualTo(round.GetRoundBet(O)));
+            Assert.That(bullets.GetCommitted(P), Is.EqualTo(3));
+            Assert.That(bullets.GetCommitted(O), Is.EqualTo(3));
         }
     }
 }

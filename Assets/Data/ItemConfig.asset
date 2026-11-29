@@ -12,7 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: f87875867729dc8449c56e477633152a, type: 3}
   m_Name: ItemConfig
   m_EditorClassIdentifier: LastGamble.Runtime::LastGamble.Data.ItemConfigAsset
-  cigarette: 0.4
-  bacchus: 0.3
-  lighter: 0.3
-  maxHeld: 3
+  cigarette: 0.3
+  stimulant: 0.5
+  lighter: 0.2
+  maxHeld: 2

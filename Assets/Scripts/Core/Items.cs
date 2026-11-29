@@ -3,21 +3,24 @@ using System.Collections.Generic;
 
 namespace LastGamble.Core
 {
-    /// <summary>아이템 3종 (CLAUDE.md 4-8): 정보(담배) / 생존(라이터) / 승부수(박카스).</summary>
+    /// <summary>아이템 3종 (CLAUDE.md 4-8): 정보(담배) / 생존(라이터) / 승부수(각성제).</summary>
     public enum ItemType
     {
-        /// <summary>라이터를 켜면 내 앞에 촛불 1개가 새로 생긴다 (촛불 +1, 승부 시작 수보다 적을 때만).</summary>
+        /// <summary>꺼진 촛불 1개를 다시 켠다 (시작 촛불 수 초과 불가). 내 베팅 차례에 쓴다.</summary>
         Lighter = 0,
 
-        /// <summary>상대 카드 2장 중 무작위 1장을 나만 본다.</summary>
+        /// <summary>상대 카드 2장 중 무작위 1장을 나만 본다. 내 베팅 차례에 쓴다.</summary>
         Cigarette = 1,
 
-        /// <summary>이번 판에 오가는 촛불이 2배 (패자가 판돈에 건 만큼 추가로 잃는다).</summary>
-        Bacchus = 2,
+        /// <summary>쇼다운에서 이겼을 때 발사 직전에 쓴다: 실린더를 다시 돌리지 않고 방아쇠를 1회 더 당긴다.</summary>
+        Stimulant = 2,
     }
 
     public static class ItemTypeExtensions
     {
+        /// <summary>표시 순서 (라이터·담배·각성제).</summary>
+        public static readonly ItemType[] All = { ItemType.Lighter, ItemType.Cigarette, ItemType.Stimulant };
+
         public static string ToKoreanName(this ItemType item)
         {
             switch (item)
@@ -27,7 +30,7 @@ namespace LastGamble.Core
                 case ItemType.Cigarette:
                     return "담배";
                 default:
-                    return "박카스";
+                    return "각성제";
             }
         }
 
@@ -36,30 +39,36 @@ namespace LastGamble.Core
             switch (item)
             {
                 case ItemType.Lighter:
-                    return "불을 켜면 촛불 1개가 생긴다 (처음 개수까지)";
+                    return "꺼진 촛불 1개를 다시 켠다";
                 case ItemType.Cigarette:
                     return "상대 카드 1장을 몰래 본다";
                 default:
-                    return "이번 판 촛불이 2배로 오간다";
+                    return "이겨서 쏠 때 방아쇠를 한 번 더 당긴다";
             }
+        }
+
+        /// <summary>베팅 차례에 쓰는 아이템인지 (각성제는 발사 직전에만 쓴다).</summary>
+        public static bool IsBettingItem(this ItemType item)
+        {
+            return item != ItemType.Stimulant;
         }
     }
 
     /// <summary>
-    /// 아이템 지급 확률과 보유 한도 (CLAUDE.md 4-8: 담배 40%, 박카스 30%, 라이터 30%).
-    /// 보유 칸은 3개 (플레이테스트 후 2 → 3). 칸이 꽉 찼을 때 새로 받으면 가진 것과 바꾸거나 받지 않는다.
+    /// 아이템 지급 확률과 보유 한도 (CLAUDE.md 4-8: 담배 30%, 각성제 50%, 라이터 20%, 칸 2개).
+    /// 칸이 꽉 찼을 때 새로 받으면 가진 것과 바꾸거나 받지 않는다.
     /// </summary>
     public sealed class ItemConfig
     {
         /// <summary>보유 한도 없음 (설정용).</summary>
         public const int Unlimited = 0;
 
-        public const int DefaultMaxHeld = 3;
+        public const int DefaultMaxHeld = 2;
 
         /// <param name="maxHeld">보유 한도. 0이면 제한 없음.</param>
-        public ItemConfig(double cigaretteWeight, double bacchusWeight, double lighterWeight, int maxHeld = DefaultMaxHeld)
+        public ItemConfig(double cigaretteWeight, double stimulantWeight, double lighterWeight, int maxHeld = DefaultMaxHeld)
         {
-            if (cigaretteWeight < 0 || bacchusWeight < 0 || lighterWeight < 0 || cigaretteWeight + bacchusWeight + lighterWeight <= 0)
+            if (cigaretteWeight < 0 || stimulantWeight < 0 || lighterWeight < 0 || cigaretteWeight + stimulantWeight + lighterWeight <= 0)
             {
                 throw new ArgumentException("아이템 확률은 0 이상이고 합이 0보다 커야 한다.");
             }
@@ -69,18 +78,18 @@ namespace LastGamble.Core
                 throw new ArgumentOutOfRangeException(nameof(maxHeld));
             }
 
-            double total = cigaretteWeight + bacchusWeight + lighterWeight;
+            double total = cigaretteWeight + stimulantWeight + lighterWeight;
             CigaretteChance = cigaretteWeight / total;
-            BacchusChance = bacchusWeight / total;
+            StimulantChance = stimulantWeight / total;
             LighterChance = lighterWeight / total;
             MaxHeld = maxHeld;
         }
 
-        public static ItemConfig Default => new ItemConfig(0.4, 0.3, 0.3);
+        public static ItemConfig Default => new ItemConfig(0.3, 0.5, 0.2);
 
         public double CigaretteChance { get; }
 
-        public double BacchusChance { get; }
+        public double StimulantChance { get; }
 
         public double LighterChance { get; }
 
@@ -95,7 +104,7 @@ namespace LastGamble.Core
                 return ItemType.Cigarette;
             }
 
-            return roll < CigaretteChance + BacchusChance ? ItemType.Bacchus : ItemType.Lighter;
+            return roll < CigaretteChance + StimulantChance ? ItemType.Stimulant : ItemType.Lighter;
         }
     }
 
@@ -183,7 +192,7 @@ namespace LastGamble.Core
             return count;
         }
 
-        /// <summary>보유 한도 안이면 추가하고 true, 꽉 찼으면 새로 받은 것을 버리고 false.</summary>
+        /// <summary>보유 한도 안이면 추가하고 true, 꽉 찼으면 넣지 않고 false.</summary>
         public bool TryAdd(Seat seat, ItemType item)
         {
             List<ItemType> held = _held[(int)seat];
@@ -207,13 +216,13 @@ namespace LastGamble.Core
         }
 
         /// <summary>
-        /// 칸이 꽉 찼을 때 새 아이템과 바꿀 수 있는 가진 아이템 종류 (중복 없음, 라이터·담배·박카스 순).
+        /// 칸이 꽉 찼을 때 새 아이템과 바꿀 수 있는 가진 아이템 종류 (중복 없음, 라이터·담배·각성제 순).
         /// 새 아이템과 같은 종류는 바꿔도 의미가 없으므로 뺀다. 비어 있으면 받지 않는 수밖에 없다.
         /// </summary>
         public IReadOnlyList<ItemType> GetSwapOptions(Seat seat, ItemType incoming)
         {
             var options = new List<ItemType>(3);
-            foreach (ItemType kind in new[] { ItemType.Lighter, ItemType.Cigarette, ItemType.Bacchus })
+            foreach (ItemType kind in ItemTypeExtensions.All)
             {
                 if (kind != incoming && Contains(seat, kind))
                 {
