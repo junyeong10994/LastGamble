@@ -231,9 +231,17 @@ namespace LastGamble.Tests
                         }
                         else if (hand.IsAwaitingShot)
                         {
-                            int load = 1 + random.Next(hand.MaxLoad);
-                            spent = load;
-                            hand.Fire(load, random);
+                            if (hand.IsFoldShot && random.Next(2) == 0)
+                            {
+                                hand.DeclineShot(); // 포기한 상대는 쏘지 않아도 된다
+                            }
+                            else
+                            {
+                                int load = 1 + random.Next(hand.MaxLoad);
+                                Assert.That(!hand.IsFoldShot || load == 1, Is.True, "포기한 상대에게는 1발");
+                                spent = load;
+                                hand.Fire(load, random);
+                            }
                         }
                         else
                         {
@@ -252,10 +260,15 @@ namespace LastGamble.Tests
             }
         }
 
+        /// <summary>선이 바로 포기하고, 이긴 쪽은 쏘지 않는다.</summary>
         private static void FoldImmediately(HandState hand)
         {
             hand.Advance();
             hand.Bet(hand.First, BetAction.Fold);
+            if (hand.IsAwaitingShot)
+            {
+                hand.DeclineShot();
+            }
         }
 
         /// <summary>모든 베팅을 체크로 넘기고 쇼다운까지 진행한다 (승자가 있으면 발사 단계에서 멈춘다).</summary>

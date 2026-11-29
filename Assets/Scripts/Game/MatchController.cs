@@ -466,9 +466,10 @@ namespace LastGamble.Game
             }
             else
             {
+                bool canShoot = hand.IsFoldShot;
                 hud.ShowResult(result.FoldedBy == Seat.Player
-                    ? "포기했다 · 걸린 총알 " + result.Pot + "발을 넘겨준다 (총은 피했다)"
-                    : "상대가 포기했다 · 걸린 총알 " + result.Pot + "발을 가져온다");
+                    ? "포기했다 · 걸린 총알 " + result.Pot + "발을 넘겨준다" + (canShoot ? " · 상대가 1발로 쏠 수 있다" : string.Empty)
+                    : "상대가 포기했다 · 걸린 총알 " + result.Pot + "발을 가져온다" + (canShoot ? " · 1발로 쏠 수 있다" : string.Empty));
             }
 
             if (result.IsSplit)
@@ -496,33 +497,59 @@ namespace LastGamble.Game
             Seat shooter = hand.Shooter.Value;
             Seat target = shooter.Other();
             bool mine = shooter == Seat.Player;
+            bool foldShot = hand.IsFoldShot;
             RevolverView revolver = table.Revolver;
-            Step?.Invoke("FireStart");
-
-            // 1. 리볼버를 든다: 내가 쏘면 화면 아래에서 상대 얼굴을, 상대가 쏘면 상대 쪽에서 나를 겨눈다
-            hud.ShowAction(mine ? "리볼버를 들었다" : "상대 쪽에서 리볼버가 들려 나를 겨눈다…");
-            SayDealerAsync(Lines.GetRandom(mine ? "fire_player" : "fire_opponent", mine ? "쏴라." : "받아라."), 1.4f * pace);
+            IBetDecider decider = mine ? PlayerDecider : OpponentDecider;
+            var context = new ShotContext(shooter, _opponent, hand.Bullets.Get(shooter), hand.MaxLoad, hand.CanUseItem(shooter, ItemType.Stimulant),
+                hand.Candles.Get(target), hand.Candles.Get(shooter), foldShot);
             Vector3 aimFrom = mine ? table.Layout.PlayerAim.position : table.Layout.OpponentAim.position;
             // 상대가 쏠 때는 총구가 나를 향하되, 총 옆모습이 보이도록 살짝 비껴 겨누고 크게 보이게 한다
             Vector3 aimAt = mine ? table.Layout.OpponentHead.position : CameraPosition() + new Vector3(0.2f, -0.05f, 0f);
-            yield return revolver.RaiseAndAim(aimFrom, aimAt, 0.9f, mine ? 1f : 1.6f);
-
-            // 2. 장전 수와 각성제를 고른다
-            if (!mine)
-            {
-                hud.ShowAction("상대가 몇 발 넣을지 고르는 중…");
-            }
-
-            IBetDecider decider = mine ? PlayerDecider : OpponentDecider;
-            var context = new ShotContext(shooter, _opponent, hand.Bullets.Get(shooter), hand.MaxLoad, hand.CanUseItem(shooter, ItemType.Stimulant),
-                hand.Candles.Get(target), hand.Candles.Get(shooter));
             ShotChoice? choice = null;
-            yield return decider.ChooseShot(context, c => choice = c);
-            int load = Mathf.Clamp(choice?.Load ?? 1, 1, hand.MaxLoad);
-            if (choice.HasValue && choice.Value.UseStimulant && hand.CanUseItem(shooter, ItemType.Stimulant))
+            int load;
+
+            if (foldShot)
             {
-                ItemUse use = hand.UseItem(shooter, ItemType.Stimulant, _random);
-                yield return PresentItemUse(hand, use);
+                // 상대가 포기했다: 이긴 쪽이 최대 1발로 쏠지 먼저 고르고, 쏠 때만 리볼버를 든다 (CLAUDE.md 4-9)
+                Step?.Invoke("FoldShotChoice");
+                hud.ShowAction(mine ? "상대가 포기했다 · 1발로 쏠 수 있다" : "상대가 리볼버를 내려다본다… 쏠지 고르는 중");
+                yield return decider.ChooseShot(context, c => choice = c);
+                if (!choice.HasValue || choice.Value.Declined)
+                {
+                    hand.DeclineShot();
+                    _hiddenGrant = hand.Result;
+                    hud.ShowAction(mine ? "쏘지 않았다 · 총알을 아꼈다" : "상대는 쏘지 않았다");
+                    yield return Wait(0.8f);
+                    yield break;
+                }
+
+                load = Mathf.Clamp(choice.Value.Load, 1, hand.MaxLoad);
+                Step?.Invoke("FireStart");
+                hud.ShowAction(mine ? "포기한 상대에게 리볼버를 든다" : "포기했는데도… 상대가 리볼버를 든다");
+                SayDealerAsync(Lines.GetRandom("fold_shot", "도망쳐도 한 발은 있다."), 1.4f * pace);
+                yield return revolver.RaiseAndAim(aimFrom, aimAt, 0.9f, mine ? 1f : 1.6f);
+            }
+            else
+            {
+                // 1. 리볼버를 든다: 내가 쏘면 화면 아래에서 상대 얼굴을, 상대가 쏘면 상대 쪽에서 나를 겨눈다
+                Step?.Invoke("FireStart");
+                hud.ShowAction(mine ? "리볼버를 들었다" : "상대 쪽에서 리볼버가 들려 나를 겨눈다…");
+                SayDealerAsync(Lines.GetRandom(mine ? "fire_player" : "fire_opponent", mine ? "쏴라." : "받아라."), 1.4f * pace);
+                yield return revolver.RaiseAndAim(aimFrom, aimAt, 0.9f, mine ? 1f : 1.6f);
+
+                // 2. 장전 수와 각성제를 고른다
+                if (!mine)
+                {
+                    hud.ShowAction("상대가 몇 발 넣을지 고르는 중…");
+                }
+
+                yield return decider.ChooseShot(context, c => choice = c);
+                load = Mathf.Clamp(choice?.Load ?? 1, 1, hand.MaxLoad);
+                if (choice.HasValue && choice.Value.UseStimulant && hand.CanUseItem(shooter, ItemType.Stimulant))
+                {
+                    ItemUse use = hand.UseItem(shooter, ItemType.Stimulant, _random);
+                    yield return PresentItemUse(hand, use);
+                }
             }
 
             // 3. 판정은 Core가 한 번에 한다 (약실 배치·회전·방아쇠). 연출은 그 결과를 따라간다

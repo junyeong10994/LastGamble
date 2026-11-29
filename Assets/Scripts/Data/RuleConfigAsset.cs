@@ -30,9 +30,13 @@ namespace LastGamble.Data
         [Tooltip("한 베팅 라운드에서 할 수 있는 레이즈(리레이즈 포함) 횟수. 레이즈는 1발씩")]
         [SerializeField, Min(0)] private int maxRaisesPerRound = RuleConfig.DefaultMaxRaisesPerRound;
 
+        [Header("포기")]
+        [Tooltip("상대가 포기했을 때 이긴 쪽이 쏠 수 있는 최대 장전 수 (쏠지 말지는 이긴 쪽이 고른다). 0 = 포기하면 발사 없음")]
+        [SerializeField, Range(0, 6)] private int foldShotMaxLoad = RuleConfig.DefaultFoldShotMaxLoad;
+
         public RuleConfig ToConfig()
         {
-            return new RuleConfig(playerCandles, opponentCandles, reaperCandles, startingBullets, bulletsPerHand, bulletsAfterFold, maxRaisesPerRound);
+            return new RuleConfig(playerCandles, opponentCandles, reaperCandles, startingBullets, bulletsPerHand, bulletsAfterFold, maxRaisesPerRound, foldShotMaxLoad);
         }
     }
 }

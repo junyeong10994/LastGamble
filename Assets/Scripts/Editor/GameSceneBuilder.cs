@@ -403,6 +403,11 @@ namespace LastGamble.EditorTools
             }
 
             Button stimulant = Button("Stimulant", firePanel, "각성제", new Vector2(1f, 0f), new Vector2(330f, 10f), new Vector2(300f, 106f), out Text stimulantLabel, 24);
+            // 상대가 포기했을 때만: "1발 쏘기" 옆의 "안 쏜다"
+            Button decline = Button("Decline", firePanel, "안 쏜다", new Vector2(0.5f, 0f), new Vector2(100f, 10f), new Vector2(150f, 106f), out Text declineLabel, 28);
+            decline.gameObject.SetActive(false);
+            Wire(fire, "declineButton", decline);
+            Wire(fire, "declineLabel", declineLabel);
             Wire(fire, "panel", firePanel.gameObject);
             Wire(fire, "promptText", firePrompt);
             WireArray(fire, "loadButtons", loadButtons);

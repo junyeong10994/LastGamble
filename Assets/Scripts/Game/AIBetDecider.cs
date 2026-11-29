@@ -72,15 +72,28 @@ namespace LastGamble.Game
             onChosen(discard);
         }
 
-        /// <summary>이겨서 쏠 때: 성향대로 장전 수를 고르고, 장전이 3발 이상이면 각성제를 쓴다 (CLAUDE.md 5-2, 5-3).</summary>
+        /// <summary>
+        /// 이겨서 쏠 때: 성향대로 장전 수를 고르고, 장전이 3발 이상이면 각성제를 쓴다 (CLAUDE.md 5-2, 5-3).
+        /// 상대가 포기했으면 1발로 쏠지 말지만 고른다.
+        /// </summary>
         public IEnumerator ChooseShot(ShotContext context, Action<ShotChoice> onChosen)
         {
             AIProfile profile = Find(context.Opponent);
             AIPersonality personality = GetPersonality(profile, context.Opponent);
             float started = Time.time;
-            int load = Mathf.Clamp(AIBrain.ChooseLoad(context.Bullets, context.TargetCandles, personality, _random), 1, Mathf.Max(1, context.MaxLoad));
-            bool stimulant = AIBrain.ChooseStimulant(load, context.CanUseStimulant, personality);
-            var choice = new ShotChoice(load, stimulant);
+            ShotChoice choice;
+            if (context.IsFoldShot)
+            {
+                // 상대가 포기했다: 1발을 써도 남길 총알이 남으면 쏜다 (CLAUDE.md 5-2)
+                int foldLoad = AIBrain.ChooseFoldShot(context.Bullets, context.MaxLoad, context.TargetCandles, personality);
+                choice = foldLoad > 0 ? new ShotChoice(foldLoad, false) : ShotChoice.Decline;
+            }
+            else
+            {
+                int load = Mathf.Clamp(AIBrain.ChooseLoad(context.Bullets, context.TargetCandles, personality, _random), 1, Mathf.Max(1, context.MaxLoad));
+                choice = new ShotChoice(load, AIBrain.ChooseStimulant(load, context.CanUseStimulant, personality));
+            }
+
             ShotChosen?.Invoke(context, choice);
             yield return Think(profile, 0.8f, started);
             onChosen(choice);

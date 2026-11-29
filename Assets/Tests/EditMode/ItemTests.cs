@@ -135,6 +135,7 @@ namespace LastGamble.Tests
 
                 state.Advance();
                 state.Bet(state.First, BetAction.Fold);
+                state.DeclineShot();
             }
         }
 
@@ -405,6 +406,7 @@ namespace LastGamble.Tests
                 Assert.That(summary.Matches, Is.EqualTo(40));
                 Assert.That(summary.AverageHands, Is.LessThan(30), opponent + ": 승부가 너무 길다");
                 Assert.That(summary.ShotsPerHand, Is.GreaterThan(0));
+                Assert.That(summary.FoldShotsPerHand, Is.GreaterThan(0), opponent + ": 포기한 상대에게도 쏜다");
             }
         }
     }

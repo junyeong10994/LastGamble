@@ -21,6 +21,10 @@ namespace LastGamble.AI
         public readonly int[] Loaded = new int[2];
         public readonly int[] CandlesHit = new int[2];
         public readonly int[] Stimulants = new int[2];
+
+        /// <summary>포기한 상대에게 쏜 횟수 / 쏠 수 있었지만 쏘지 않은 횟수.</summary>
+        public readonly int[] FoldShots = new int[2];
+        public readonly int[] FoldShotsDeclined = new int[2];
     }
 
     /// <summary>
@@ -137,6 +141,25 @@ namespace LastGamble.AI
         {
             Seat shooter = hand.Shooter.Value;
             AIPersonality personality = shooter == Seat.Player ? playerSeat : opponentSeat;
+            if (hand.IsFoldShot)
+            {
+                // 상대가 포기했다: 최대 1발로 쏠지 고른다
+                int foldLoad = AIBrain.ChooseFoldShot(hand.Bullets.Get(shooter), hand.MaxLoad, hand.Candles.Get(shooter.Other()), personality);
+                if (foldLoad <= 0)
+                {
+                    hand.DeclineShot();
+                    record.FoldShotsDeclined[(int)shooter]++;
+                    return;
+                }
+
+                ShotResult foldShot = hand.Fire(foldLoad, random);
+                record.FoldShots[(int)shooter]++;
+                record.Shots[(int)shooter]++;
+                record.Loaded[(int)shooter] += foldLoad;
+                record.CandlesHit[(int)shooter] += foldShot.CandlesLost;
+                return;
+            }
+
             int load = AIBrain.ChooseLoad(hand.Bullets.Get(shooter), hand.Candles.Get(shooter.Other()), personality, random);
             if (AIBrain.ChooseStimulant(load, hand.CanUseItem(shooter, ItemType.Stimulant), personality))
             {
@@ -224,8 +247,11 @@ namespace LastGamble.AI
 
         public double ShotsPerHand => Ratio(m => m.Shots[0] + m.Shots[1], m => m.Hands);
 
+        /// <summary>판당 포기한 상대에게 쏜 횟수 (양쪽 합).</summary>
+        public double FoldShotsPerHand => Ratio(m => m.FoldShots[0] + m.FoldShots[1], m => m.Hands);
+
         public static string CsvHeader =>
-            "matchup,matches,player_win_rate,avg_hands,max_hands,showdown_rate,shots_per_hand,candles_per_shot,player_avg_load,opponent_avg_load,player_raise_per_hand,opponent_raise_per_hand,player_fold_per_hand,opponent_fold_per_hand,opponent_bluff_per_hand,player_items_per_hand,opponent_items_per_hand";
+            "matchup,matches,player_win_rate,avg_hands,max_hands,showdown_rate,shots_per_hand,fold_shots_per_hand,candles_per_shot,player_avg_load,opponent_avg_load,player_raise_per_hand,opponent_raise_per_hand,player_fold_per_hand,opponent_fold_per_hand,opponent_bluff_per_hand,player_items_per_hand,opponent_items_per_hand";
 
         public void Add(SimulatedMatch match)
         {
@@ -246,6 +272,7 @@ namespace LastGamble.AI
                 MaxHands.ToString(),
                 F(ShowdownRate),
                 F(ShotsPerHand),
+                F(FoldShotsPerHand),
                 F(CandlesPerShotAll),
                 F(AverageLoad(Seat.Player)),
                 F(AverageLoad(Seat.Opponent)),

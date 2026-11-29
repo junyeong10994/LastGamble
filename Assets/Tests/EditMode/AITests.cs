@@ -223,6 +223,23 @@ namespace LastGamble.Tests
         }
 
         [Test]
+        public void ChooseFoldShot_ShootsUnlessItEatsTheReserve()
+        {
+            AIPersonality housewife = AIPersonality.Default(OpponentId.Player2); // 2발 남김, 끝내기 없음
+            AIPersonality thug = AIPersonality.Default(OpponentId.Player3); // 남김 0
+            AIPersonality businessman = AIPersonality.Default(OpponentId.Player4); // 1발 남김, 끝내기
+
+            Assert.That(AIBrain.ChooseFoldShot(3, 1, 4, housewife), Is.EqualTo(1), "1발 쓰고도 2발이 남는다");
+            Assert.That(AIBrain.ChooseFoldShot(2, 1, 4, housewife), Is.EqualTo(0), "남길 총알을 깎으면 쏘지 않는다");
+            Assert.That(AIBrain.ChooseFoldShot(2, 1, 1, housewife), Is.EqualTo(0), "주부는 끝내기를 하지 않는다");
+            Assert.That(AIBrain.ChooseFoldShot(1, 1, 4, thug), Is.EqualTo(1));
+            Assert.That(AIBrain.ChooseFoldShot(1, 1, 4, businessman), Is.EqualTo(0));
+            Assert.That(AIBrain.ChooseFoldShot(1, 1, 1, businessman), Is.EqualTo(1), "상대 촛불 1개면 끝내기");
+            Assert.That(AIBrain.ChooseFoldShot(5, 0, 4, thug), Is.EqualTo(0), "규칙상 쏠 수 없으면 0");
+            Assert.That(AIBrain.ChooseFoldShot(0, 1, 1, thug), Is.EqualTo(0), "총알이 없으면 0");
+        }
+
+        [Test]
         public void ChooseLoad_ReaperMixesZeroOrOneReserve()
         {
             var random = new GameRandom(5);

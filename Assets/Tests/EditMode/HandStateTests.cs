@@ -122,7 +122,7 @@ namespace LastGamble.Tests
         }
 
         [Test]
-        public void Fold_OpponentTakesBullets_NoShot_FolderGetsTwo()
+        public void Fold_OpponentTakesBullets_MayShootOneBullet_DeclineThenFolderGetsTwo()
         {
             HandState hand = NewHand(P, false, Card.White(1), Card.White(2), Card.White(3), Card.White(4), Card.Black(9));
             hand.Advance();
@@ -131,19 +131,99 @@ namespace LastGamble.Tests
             hand.Bet(O, BetAction.Raise); // O 2발
             hand.Bet(P, BetAction.Fold);
 
-            Assert.That(hand.IsComplete, Is.True, "포기하면 발사 없이 끝난다");
+            Assert.That(hand.IsAwaitingShot, Is.True, "포기해도 이긴 쪽은 쏠지 고른다");
+            Assert.That(hand.IsFoldShot, Is.True);
+            Assert.That(hand.Shooter, Is.EqualTo(O));
+            Assert.That(hand.MaxLoad, Is.EqualTo(1), "포기한 상대에게는 최대 1발");
             Assert.That(hand.Community, Is.Null);
             Assert.That(hand.Result.Reason, Is.EqualTo(HandEndReason.Fold));
             Assert.That(hand.Result.Winner, Is.EqualTo(O));
             Assert.That(hand.Result.FoldedBy, Is.EqualTo(P));
             Assert.That(hand.Result.Pot, Is.EqualTo(3));
+            Assert.That(hand.Bullets.Get(O), Is.EqualTo(5 - 2 + 3), "판돈은 쏘기 전에 가져온다");
+
+            hand.DeclineShot();
+
+            Assert.That(hand.IsComplete, Is.True);
             Assert.That(hand.Result.Shot, Is.Null);
             Assert.That(hand.Result.GetGranted(P), Is.EqualTo(2), "포기한 쪽은 +2");
             Assert.That(hand.Result.GetGranted(O), Is.EqualTo(3));
             Assert.That(hand.Bullets.Get(P), Is.EqualTo(5 - 1 + 2));
             Assert.That(hand.Bullets.Get(O), Is.EqualTo(5 - 2 + 3 + 3));
             Assert.That(hand.Bullets.Pot, Is.EqualTo(0));
-            Assert.That(hand.Candles.Get(P), Is.EqualTo(4), "포기하면 촛불은 지킨다");
+            Assert.That(hand.Candles.Get(P), Is.EqualTo(4), "쏘지 않으면 촛불은 그대로");
+        }
+
+        [Test]
+        public void FoldShot_OneBullet_HitsOneInSix_BulletSpent()
+        {
+            var random = new GameRandom(9);
+            const int trials = 3000;
+            int hits = 0;
+            for (int i = 0; i < trials; i++)
+            {
+                HandState hand = NewHand(P, false, Card.White(1), Card.White(2), Card.White(3), Card.White(4), Card.Black(9));
+                hand.Advance();
+                hand.Bet(P, BetAction.Fold);
+                Assert.That(hand.IsFoldShot, Is.True);
+
+                ShotResult shot = hand.Fire(1, random);
+                Assert.That(shot.Shooter, Is.EqualTo(O));
+                Assert.That(shot.Pulls.Count, Is.EqualTo(1));
+                Assert.That(hand.IsComplete, Is.True);
+                Assert.That(hand.Bullets.Get(O), Is.EqualTo(5 - 1 + 3), "넣은 1발은 사라지고 +3");
+                hits += shot.CandlesLost;
+            }
+
+            Assert.That(hits / (double)trials, Is.EqualTo(1 / 6d).Within(0.025));
+        }
+
+        [Test]
+        public void FoldShot_CannotLoadMoreThanOne_NoStimulant()
+        {
+            var items = new ItemInventory(2);
+            items.TryAdd(O, ItemType.Stimulant);
+            HandState hand = NewHand(P, false, 5, 5, items, Card.White(1), Card.White(2), Card.White(3), Card.White(4), Card.Black(9));
+            hand.Advance();
+            hand.Bet(P, BetAction.Fold);
+
+            Assert.That(hand.CanUseItem(O, ItemType.Stimulant), Is.False, "포기한 상대에게는 각성제를 못 쓴다");
+            Assert.Throws<ArgumentOutOfRangeException>(() => hand.Fire(2, new GameRandom(1)));
+        }
+
+        [Test]
+        public void FoldShot_WinnerWithoutBullets_NoShot()
+        {
+            HandState hand = NewHand(P, false, 5, 0, null, Card.White(1), Card.White(2), Card.White(3), Card.White(4), Card.Black(9));
+            hand.Advance();
+
+            hand.Bet(P, BetAction.Fold);
+
+            Assert.That(hand.IsComplete, Is.True, "총알이 없으면 쏠 수 없다");
+            Assert.That(hand.Bullets.Get(O), Is.EqualTo(3));
+        }
+
+        [Test]
+        public void FoldShot_DisabledByRule_FoldEndsWithoutShot()
+        {
+            var rules = new RuleConfig(foldShotMaxLoad: 0);
+            var hand = new HandState(P, new CandleLedger(4, 4), new BulletLedger(5, 5),
+                Deck.FromTopDown(new[] { Card.White(1), Card.White(2), Card.White(3), Card.White(4), Card.Black(9) }), false, null, rules);
+            hand.Advance();
+
+            hand.Bet(P, BetAction.Fold);
+
+            Assert.That(hand.IsComplete, Is.True);
+        }
+
+        [Test]
+        public void ShowdownShot_CannotDecline()
+        {
+            HandState hand = PlayerWinsHand();
+            PlayToShowdown(hand);
+
+            Assert.That(hand.IsFoldShot, Is.False);
+            Assert.Throws<InvalidOperationException>(() => hand.DeclineShot(), "쇼다운 승자는 반드시 쏜다");
         }
 
         [Test]
@@ -153,6 +233,7 @@ namespace LastGamble.Tests
             hand.Advance();
 
             hand.Bet(P, BetAction.Fold);
+            hand.DeclineShot();
 
             Assert.That(hand.Result.Pot, Is.EqualTo(0));
             Assert.That(hand.Bullets.Get(P), Is.EqualTo(5 + 2));

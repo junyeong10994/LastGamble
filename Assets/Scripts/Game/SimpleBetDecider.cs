@@ -49,6 +49,12 @@ namespace LastGamble.Game
         public IEnumerator ChooseShot(ShotContext context, Action<ShotChoice> onChosen)
         {
             yield return Delay();
+            if (context.IsFoldShot && _random.Next(2) == 0)
+            {
+                onChosen(ShotChoice.Decline);
+                yield break;
+            }
+
             onChosen(new ShotChoice(1 + _random.Next(Mathf.Max(1, context.MaxLoad)), false));
         }
 
