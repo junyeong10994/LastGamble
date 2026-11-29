@@ -153,25 +153,48 @@ namespace LastGamble.Game
             Step?.Invoke("TurnOrder");
             SayDealerAsync(Lines.Get("turn_order", "한 장씩 뽑아라. 낮은 쪽이 먼저다."), 1.6f * pace);
             TurnOrderResult order = Match.DecideTurnOrder();
-            foreach (TurnOrderDraw draw in order.Draws)
+            for (int i = 0; i < order.Draws.Count; i++)
             {
+                TurnOrderDraw draw = order.Draws[i];
                 yield return table.ShowTurnOrderDraw(draw);
                 Step?.Invoke("TurnOrderShown");
                 yield return Wait(0.9f);
                 if (draw.NeedsRedraw)
                 {
-                    bool reaper = draw.PlayerCard.IsReaper || draw.OpponentCard.IsReaper;
-                    hud.ShowAction(reaper ? "사신 카드가 나와 다시 뽑는다" : "같은 숫자라 다시 뽑는다");
+                    bool reaper = draw.PlayerCard.IsReaper;
+                    hud.ShowAction(reaper ? "둘 다 사신 카드라 다시 뽑는다" : "같은 숫자라 다시 뽑는다");
                     SayDealerAsync(Lines.GetRandom(reaper ? "redraw_reaper" : "redraw_same", "다시."), 1.2f * pace);
                     yield return Wait(0.7f);
                 }
+                else if (draw.ReaperHolder.HasValue)
+                {
+                    // 사신 카드를 뽑은 쪽이 무조건 이긴다 (후를 가져간다)
+                    SayDealerAsync(Lines.GetRandom(draw.ReaperHolder.Value == Seat.Player ? "reaper_drawn_player" : "reaper_drawn_opponent", "사신 카드다."), 1.4f * pace);
+                }
 
-                yield return table.CollectCards();
+                if (i < order.Draws.Count - 1)
+                {
+                    yield return table.CollectCards();
+                }
             }
 
+            hud.ShowAction(DescribeTurnOrder(order));
+            yield return Wait(1.6f);
+            yield return table.CollectCards();
+        }
+
+        private static string DescribeTurnOrder(TurnOrderResult order)
+        {
             TurnOrderDraw final = order.FinalDraw;
-            hud.ShowAction("나 " + final.PlayerCard.Number + " · 상대 " + final.OpponentCard.Number + " → " + (order.First == Seat.Player ? "첫 판은 내가 선" : "첫 판은 상대가 선"));
-            yield return Wait(1.2f);
+            string mine = final.PlayerCard.IsReaper ? "사신" : final.PlayerCard.Number.ToString();
+            string theirs = final.OpponentCard.IsReaper ? "사신" : final.OpponentCard.Number.ToString();
+            string result = order.First == Seat.Player ? "첫 판은 내가 선" : "첫 판은 상대가 선 (나는 후)";
+            if (final.ReaperHolder.HasValue)
+            {
+                result = (final.ReaperHolder.Value == Seat.Player ? "사신 카드로 내가 이겼다 · " : "상대가 사신 카드로 이겼다 · ") + result;
+            }
+
+            return "나 " + mine + " · 상대 " + theirs + " → " + result;
         }
 
         // ------------------------------------------------------------------ 한 판

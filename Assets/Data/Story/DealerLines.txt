@@ -10,6 +10,8 @@ player_won_match = 운이 좋군. 다음은 어떨까.
 player_lost_match = 여기까지다.
 reaper_defeated = …이기는군. 돌아가라.
 
-turn_order = 한 장씩 뽑아라. 낮은 쪽이 먼저다.
-redraw_reaper = 내 카드가 나왔군. 다시.
+turn_order = 한 장씩 뽑아라. 낮은 쪽이 먼저다. 내 카드를 뽑으면 그쪽이 이긴다.
+reaper_drawn_player = 내 카드를 뽑았군. 네가 뒤에 서라.
+reaper_drawn_opponent = 저쪽이 내 카드를 뽑았다. 네가 먼저다.
+redraw_reaper = 둘 다 내 카드라. 다시.
 redraw_same = 같은 숫자다. 다시.

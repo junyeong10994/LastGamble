@@ -27,14 +27,30 @@ namespace LastGamble.Tests
         }
 
         [Test]
-        public void ReaperDrawn_Redraws()
+        public void ReaperDrawn_HolderWins_AndBecomesSecond()
+        {
+            // 사신 카드를 뽑은 쪽이 무조건 이긴다 → 유리한 후를 가져간다 (상대 숫자와 상관없이)
+            TurnOrderResult playerReaper = TurnOrder.Decide(Scripted(Draw(Card.Reaper(), Card.White(10))));
+            TurnOrderResult opponentReaper = TurnOrder.Decide(Scripted(Draw(Card.Black(1), Card.Reaper(1))));
+
+            Assert.That(playerReaper.Draws.Count, Is.EqualTo(1), "한쪽만 사신 카드면 다시 뽑지 않는다");
+            Assert.That(playerReaper.FinalDraw.ReaperHolder, Is.EqualTo(Seat.Player));
+            Assert.That(playerReaper.First, Is.EqualTo(Seat.Opponent));
+            Assert.That(playerReaper.Second, Is.EqualTo(Seat.Player));
+            Assert.That(opponentReaper.FinalDraw.ReaperHolder, Is.EqualTo(Seat.Opponent));
+            Assert.That(opponentReaper.First, Is.EqualTo(Seat.Player));
+        }
+
+        [Test]
+        public void BothReaper_Redraws()
         {
             TurnOrderResult result = TurnOrder.Decide(Scripted(
-                Draw(Card.Reaper(), Card.White(5)),
+                Draw(Card.Reaper(0), Card.Reaper(1)),
                 Draw(Card.White(7), Card.Black(2))));
 
             Assert.That(result.Draws.Count, Is.EqualTo(2));
             Assert.That(result.Draws[0].NeedsRedraw, Is.True);
+            Assert.That(result.Draws[0].ReaperHolder, Is.Null);
             Assert.That(result.FinalDraw.NeedsRedraw, Is.False);
             Assert.That(result.First, Is.EqualTo(Seat.Opponent));
         }
@@ -54,8 +70,9 @@ namespace LastGamble.Tests
         [Test]
         public void NeedsRedraw_Cases()
         {
-            Assert.That(TurnOrder.NeedsRedraw(Card.Reaper(), Card.White(3)), Is.True);
-            Assert.That(TurnOrder.NeedsRedraw(Card.White(3), Card.Reaper()), Is.True);
+            Assert.That(TurnOrder.NeedsRedraw(Card.Reaper(), Card.White(3)), Is.False);
+            Assert.That(TurnOrder.NeedsRedraw(Card.White(3), Card.Reaper()), Is.False);
+            Assert.That(TurnOrder.NeedsRedraw(Card.Reaper(0), Card.Reaper(1)), Is.True);
             Assert.That(TurnOrder.NeedsRedraw(Card.White(3), Card.Black(3)), Is.True);
             Assert.That(TurnOrder.NeedsRedraw(Card.White(3), Card.White(4)), Is.False);
         }
@@ -72,8 +89,9 @@ namespace LastGamble.Tests
         }
 
         [Test]
-        public void RandomDecide_AlwaysEndsWithValidDraw_LowerCardIsFirst()
+        public void RandomDecide_AlwaysEndsWithValidDraw_LowerCardOrNonReaperIsFirst()
         {
+            int reaperWins = 0;
             for (int seed = 0; seed < 300; seed++)
             {
                 TurnOrderResult result = TurnOrder.Decide(new GameRandom(seed));
@@ -85,9 +103,22 @@ namespace LastGamble.Tests
                     Assert.That(result.Draws[i].NeedsRedraw, Is.True, "seed " + seed);
                 }
 
-                Seat expectedFirst = final.PlayerCard.Number < final.OpponentCard.Number ? Seat.Player : Seat.Opponent;
+                Seat expectedFirst;
+                if (final.ReaperHolder.HasValue)
+                {
+                    expectedFirst = final.ReaperHolder.Value.Other();
+                    reaperWins++;
+                }
+                else
+                {
+                    expectedFirst = final.PlayerCard.Number < final.OpponentCard.Number ? Seat.Player : Seat.Opponent;
+                }
+
                 Assert.That(result.First, Is.EqualTo(expectedFirst), "seed " + seed);
             }
+
+            // 한쪽만 사신 카드일 확률 = 2 × (2/22) × (20/21) ≈ 17%
+            Assert.That(reaperWins, Is.InRange(25, 80));
         }
 
         [Test]
