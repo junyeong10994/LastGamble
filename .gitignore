@@ -1,0 +1,90 @@
+# Unity 프로젝트용 .gitignore
+# 기반: https://github.com/github/gitignore/blob/main/Unity.gitignore
+
+.utmp/
+/[Ll]ibrary/
+/[Tt]emp/
+/[Oo]bj/
+/[Bb]uild/
+/[Bb]uilds/
+/[Ll]ogs/
+/[Uu]ser[Ss]ettings/
+*.log
+
+# Blender 백업 파일
+*.blend1
+*.blend1.meta
+
+# 메모리 캡처 / 레코딩 (용량 큼)
+/[Mm]emoryCaptures/
+/[Rr]ecordings/
+
+# Rider 자동 생성 플러그인 / 개인 설정
+/[Aa]ssets/Plugins/Editor/JetBrains*
+*.DotSettings.user
+
+# IDE 캐시
+.vs/
+.vscode/
+.idea/
+.gradle/
+
+# 자동 생성되는 솔루션/프로젝트 파일
+ExportedObj/
+.consulo/
+*.csproj
+*.unityproj
+*.sln
+*.slnx
+*.suo
+*.tmp
+*.user
+*.userprefs
+*.pidb
+*.booproj
+*.svd
+*.pdb
+*.mdb
+*.opendb
+*.VC.db
+
+# Unity가 생성하는 meta (위 파일들 대응)
+*.pidb.meta
+*.pdb.meta
+*.mdb.meta
+
+# 크래시 리포트
+sysinfo.txt
+mono_crash.*
+
+# 빌드 결과물
+*.apk
+*.aab
+*.unitypackage
+*.unitypackage.meta
+*.app
+*.exe
+crashlytics-build.properties
+
+# Test Runner가 생성하는 파일
+InitTestScene*.unity*
+/[Aa]ssets/[Ii]nit[Tt]est[Ss]cene*.unity*
+TestResults*.xml
+
+# Addressables
+/ServerData
+/[Aa]ssets/StreamingAssets/aa*
+/[Aa]ssets/AddressableAssetsData/link.xml*
+/[Aa]ssets/Addressables_Temp*
+/[Aa]ssets/AddressableAssetsData/*/*.bin*
+
+# Visual Scripting 자동 생성 파일
+/[Aa]ssets/Unity.VisualScripting.Generated/VisualScripting.Flow/UnitOptions.db
+/[Aa]ssets/Unity.VisualScripting.Generated/VisualScripting.Flow/UnitOptions.db.meta
+/[Aa]ssets/Unity.VisualScripting.Generated/VisualScripting.Core/Property Providers
+/[Aa]ssets/Unity.VisualScripting.Generated/VisualScripting.Core/Property Providers.meta
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
