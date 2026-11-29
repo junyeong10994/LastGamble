@@ -522,7 +522,7 @@ namespace LastGamble.Presentation
             }
         }
 
-        /// <summary>라이터: 꺼진 촛불 하나를 다시 켜서 자리 줄에 놓는다.</summary>
+        /// <summary>라이터: 새 촛불 하나가 불이 붙으며 자리 줄에 생긴다.</summary>
         public IEnumerator AddCandle(Seat seat)
         {
             List<CandleView> row = _rows[(int)seat];

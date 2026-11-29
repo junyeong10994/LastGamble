@@ -427,11 +427,12 @@ namespace LastGamble.EditorTools
             Wire(betting, "foldLabel", foldLabel);
             Wire(betting, "promptText", prompt);
 
-            // 아이템 버튼 (오른쪽 아래, 최대 2개)
-            Button item0 = Button("Item0", bettingRoot, "아이템", new Vector2(1f, 0f), new Vector2(-36f, 120f), new Vector2(300f, 74f), out Text item0Label, 26);
-            Button item1 = Button("Item1", bettingRoot, "아이템", new Vector2(1f, 0f), new Vector2(-36f, 34f), new Vector2(300f, 74f), out Text item1Label, 26);
-            WireArray(betting, "itemButtons", item0, item1);
-            WireArray(betting, "itemLabels", item0Label, item1Label);
+            // 아이템 버튼 (오른쪽 아래, 종류별 1개 = 최대 3개, 개수 표시)
+            Button item0 = Button("Item0", bettingRoot, "아이템", new Vector2(1f, 0f), new Vector2(-36f, 206f), new Vector2(300f, 74f), out Text item0Label, 26);
+            Button item1 = Button("Item1", bettingRoot, "아이템", new Vector2(1f, 0f), new Vector2(-36f, 120f), new Vector2(300f, 74f), out Text item1Label, 26);
+            Button item2 = Button("Item2", bettingRoot, "아이템", new Vector2(1f, 0f), new Vector2(-36f, 34f), new Vector2(300f, 74f), out Text item2Label, 26);
+            WireArray(betting, "itemButtons", item0, item1, item2);
+            WireArray(betting, "itemLabels", item0Label, item1Label, item2Label);
             refs.Betting = betting;
 
             // 화면 페이드 (항상 맨 위)

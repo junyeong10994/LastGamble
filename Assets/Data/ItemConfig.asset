@@ -15,4 +15,4 @@ MonoBehaviour:
   cigarette: 0.4
   bacchus: 0.3
   lighter: 0.3
-  maxHeld: 2
+  maxHeld: 0

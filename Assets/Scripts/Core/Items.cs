@@ -6,7 +6,7 @@ namespace LastGamble.Core
     /// <summary>아이템 3종 (CLAUDE.md 4-8): 정보(담배) / 생존(라이터) / 승부수(박카스).</summary>
     public enum ItemType
     {
-        /// <summary>꺼진 내 촛불 1개를 다시 켠다 (촛불 +1, 승부 시작 수를 넘을 수 없음).</summary>
+        /// <summary>라이터를 켜면 내 앞에 촛불 1개가 새로 생긴다 (촛불 +1, 상한 없음).</summary>
         Lighter = 0,
 
         /// <summary>상대 카드 2장 중 무작위 1장을 나만 본다.</summary>
@@ -36,7 +36,7 @@ namespace LastGamble.Core
             switch (item)
             {
                 case ItemType.Lighter:
-                    return "꺼진 촛불 1개를 다시 켠다";
+                    return "불을 켜면 촛불 1개가 생긴다";
                 case ItemType.Cigarette:
                     return "상대 카드 1장을 몰래 본다";
                 default:
@@ -45,11 +45,18 @@ namespace LastGamble.Core
         }
     }
 
-    /// <summary>아이템 지급 확률과 보유 한도 (CLAUDE.md 4-8: 담배 40%, 박카스 30%, 라이터 30%, 최대 2개).</summary>
+    /// <summary>
+    /// 아이템 지급 확률과 보유 한도 (CLAUDE.md 4-8: 담배 40%, 박카스 30%, 라이터 30%).
+    /// 보유 한도는 플레이테스트 후 없앴다 (계속 모을 수 있고, 승부가 바뀌면 사라진다).
+    /// </summary>
     public sealed class ItemConfig
     {
-        public const int DefaultMaxHeld = 2;
+        /// <summary>보유 한도 없음.</summary>
+        public const int Unlimited = 0;
 
+        public const int DefaultMaxHeld = Unlimited;
+
+        /// <param name="maxHeld">보유 한도. 0이면 제한 없음.</param>
         public ItemConfig(double cigaretteWeight, double bacchusWeight, double lighterWeight, int maxHeld = DefaultMaxHeld)
         {
             if (cigaretteWeight < 0 || bacchusWeight < 0 || lighterWeight < 0 || cigaretteWeight + bacchusWeight + lighterWeight <= 0)
@@ -57,7 +64,7 @@ namespace LastGamble.Core
                 throw new ArgumentException("아이템 확률은 0 이상이고 합이 0보다 커야 한다.");
             }
 
-            if (maxHeld < 1)
+            if (maxHeld < 0)
             {
                 throw new ArgumentOutOfRangeException(nameof(maxHeld));
             }
@@ -77,6 +84,7 @@ namespace LastGamble.Core
 
         public double LighterChance { get; }
 
+        /// <summary>보유 한도 (0이면 제한 없음).</summary>
         public int MaxHeld { get; }
 
         public ItemType Roll(IRandom random)
@@ -105,7 +113,7 @@ namespace LastGamble.Core
 
         public ItemType Item { get; }
 
-        /// <summary>false면 보유 한도가 차서 버렸다.</summary>
+        /// <summary>false면 보유 한도가 차서 버렸다 (한도가 없으면 항상 true).</summary>
         public bool Kept { get; }
     }
 
@@ -131,16 +139,23 @@ namespace LastGamble.Core
         public int PeekedIndex { get; }
     }
 
-    /// <summary>양쪽이 가진 아이템. 승부마다 새로 만든다 (승부 사이에 이어지지 않음).</summary>
+    /// <summary>양쪽이 가진 아이템. 승부마다 새로 만든다 (다음 상대로 넘어가거나 다시 도전하면 사라진다).</summary>
     public sealed class ItemInventory
     {
         private readonly List<ItemType>[] _held = { new List<ItemType>(), new List<ItemType>() };
 
+        /// <param name="maxHeld">보유 한도. 0이면 제한 없음.</param>
         public ItemInventory(int maxHeld = ItemConfig.DefaultMaxHeld)
         {
+            if (maxHeld < 0)
+            {
+                throw new ArgumentOutOfRangeException(nameof(maxHeld));
+            }
+
             MaxHeld = maxHeld;
         }
 
+        /// <summary>보유 한도 (0이면 제한 없음).</summary>
         public int MaxHeld { get; }
 
         public IReadOnlyList<ItemType> Get(Seat seat)
@@ -153,11 +168,26 @@ namespace LastGamble.Core
             return _held[(int)seat].Contains(item);
         }
 
+        /// <summary>이 자리가 가진 item의 개수.</summary>
+        public int Count(Seat seat, ItemType item)
+        {
+            int count = 0;
+            foreach (ItemType held in _held[(int)seat])
+            {
+                if (held == item)
+                {
+                    count++;
+                }
+            }
+
+            return count;
+        }
+
         /// <summary>보유 한도 안이면 추가하고 true, 꽉 찼으면 새로 받은 것을 버리고 false.</summary>
         public bool TryAdd(Seat seat, ItemType item)
         {
             List<ItemType> held = _held[(int)seat];
-            if (held.Count >= MaxHeld)
+            if (MaxHeld > 0 && held.Count >= MaxHeld)
             {
                 return false;
             }

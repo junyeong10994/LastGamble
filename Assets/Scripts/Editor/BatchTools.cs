@@ -39,7 +39,7 @@ namespace LastGamble.EditorTools
             hud.ShowResult("내 패: 행렬 (합 12)\n상대 패: 쌍 (합 9)\n이겼다 · 판돈 4개를 가져온다");
             Object.FindFirstObjectByType<SubtitleUI>().ShowStatic("살고 싶다면, 이기면 된다.");
             Object.FindFirstObjectByType<BettingUI>().Show(new[] { BetAction.CheckCall, BetAction.Fold }, true, "첫 번째 베팅 · 상대가 레이즈했다",
-                new[] { ItemType.Cigarette, ItemType.Lighter }, new[] { ItemType.Cigarette });
+                new[] { ItemType.Cigarette, ItemType.Lighter, ItemType.Lighter, ItemType.Bacchus }, new[] { ItemType.Cigarette, ItemType.Lighter, ItemType.Bacchus });
             hud.ShowNote("엿본 상대 카드: 검 7");
         }
     }

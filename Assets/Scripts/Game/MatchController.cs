@@ -210,7 +210,7 @@ namespace LastGamble.Game
             yield return table.MoveAntes(HandState.AnteAmount);
             UpdateCounts();
 
-            // 아이템 지급 (플레이어 3부터, 매 판 1개씩, 보유 한도 2개)
+            // 아이템 지급 (플레이어 3부터, 매 판 1개씩, 보유 한도 없음 — 승부가 끝나면 사라진다)
             if (Match.LastGrants.Count > 0)
             {
                 var gives = new List<IEnumerator>();
@@ -369,7 +369,7 @@ namespace LastGamble.Game
             switch (use.Item)
             {
                 case ItemType.Lighter:
-                    hud.ShowAction(who + ": 라이터 — 꺼진 촛불 하나를 다시 켰다");
+                    hud.ShowAction(who + ": 라이터 — 불을 켜자 촛불 하나가 새로 생겼다");
                     yield return table.UseItem(use.Seat, use.Item);
                     yield return table.AddCandle(use.Seat);
                     break;

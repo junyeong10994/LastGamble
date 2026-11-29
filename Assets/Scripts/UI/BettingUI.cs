@@ -9,10 +9,12 @@ using UnityEngine.UI;
 namespace LastGamble.UI
 {
     /// <summary>
-    /// 베팅 버튼(체크/콜, 레이즈, 포기)과 아이템 버튼(최대 2개). 가능한 것만 활성화한다 (CLAUDE.md 6-4, 4-8).
+    /// 베팅 버튼(체크/콜, 레이즈, 포기)과 아이템 버튼(종류별 1개, 개수 표시). 가능한 것만 활성화한다 (CLAUDE.md 6-4, 4-8).
     /// </summary>
     public sealed class BettingUI : MonoBehaviour
     {
+        private static readonly ItemType[] ItemOrder = { ItemType.Lighter, ItemType.Cigarette, ItemType.Bacchus };
+
         [SerializeField] private GameObject panel;
         [SerializeField] private Button checkCallButton;
         [SerializeField] private Button raiseButton;
@@ -24,7 +26,7 @@ namespace LastGamble.UI
         [SerializeField] private Button[] itemButtons;
         [SerializeField] private Text[] itemLabels;
 
-        private readonly ItemType[] _itemForButton = new ItemType[2];
+        private ItemType[] _itemForButton;
         private TurnChoice? _chosen;
         private bool _listening;
 
@@ -35,6 +37,7 @@ namespace LastGamble.UI
 
         private void Awake()
         {
+            _itemForButton = new ItemType[itemButtons.Length];
             checkCallButton.onClick.AddListener(() => Choose(TurnChoice.Bet(BetAction.CheckCall)));
             raiseButton.onClick.AddListener(() => Choose(TurnChoice.Bet(BetAction.Raise)));
             foldButton.onClick.AddListener(() => Choose(TurnChoice.Bet(BetAction.Fold)));
@@ -61,20 +64,56 @@ namespace LastGamble.UI
                 promptText.text = prompt ?? string.Empty;
             }
 
+            // 아이템은 계속 모을 수 있으므로 종류별로 한 버튼에 개수를 붙여 보여 준다
+            var kinds = new List<ItemType>(ItemOrder.Length);
+            var counts = new List<int>(ItemOrder.Length);
+            foreach (ItemType kind in ItemOrder)
+            {
+                int count = CountItem(heldItems, kind);
+                if (count > 0)
+                {
+                    kinds.Add(kind);
+                    counts.Add(count);
+                }
+            }
+
+            if (_itemForButton == null || _itemForButton.Length != itemButtons.Length)
+            {
+                _itemForButton = new ItemType[itemButtons.Length]; // 에디터 미리보기에서는 Awake가 불리지 않는다
+            }
+
             for (int i = 0; i < itemButtons.Length; i++)
             {
-                bool has = heldItems != null && i < heldItems.Count;
+                bool has = i < kinds.Count;
                 itemButtons[i].gameObject.SetActive(has);
                 if (!has)
                 {
                     continue;
                 }
 
-                ItemType item = heldItems[i];
+                ItemType item = kinds[i];
                 _itemForButton[i] = item;
-                itemLabels[i].text = item.ToKoreanName() + "\n<size=17>" + item.Describe() + "</size>";
+                string count = counts[i] > 1 ? " ×" + counts[i] : string.Empty;
+                itemLabels[i].text = item.ToKoreanName() + count + "\n<size=17>" + item.Describe() + "</size>";
                 SetButton(itemButtons[i], itemLabels[i], usableItems != null && ContainsItem(usableItems, item));
             }
+        }
+
+        private static int CountItem(IReadOnlyList<ItemType> list, ItemType item)
+        {
+            int count = 0;
+            if (list != null)
+            {
+                for (int i = 0; i < list.Count; i++)
+                {
+                    if (list[i] == item)
+                    {
+                        count++;
+                    }
+                }
+            }
+
+            return count;
         }
 
         public void Hide()

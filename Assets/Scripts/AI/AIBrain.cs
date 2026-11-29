@@ -141,10 +141,11 @@ namespace LastGamble.AI
 
         /// <summary>
         /// 아이템 사용 판단 (CLAUDE.md 5-3). 한 판에 하나, 행동 직전에만 호출한다.
-        /// 라이터: 내 촛불 2개 이하이고 꺼진 촛불이 있으면 즉시. 담배: 승률 0.40~0.60.
-        /// 박카스: 승률 0.75 이상, 또는 BacchusAsBluff면 블러핑 확률만큼 승률과 무관하게.
+        /// 라이터: 내 촛불이 2개 이하면 가장 먼저. 담배: 승률 0.40~0.60. 박카스: 승률 0.75 이상,
+        /// 또는 BacchusAsBluff면 블러핑 확률만큼 승률과 무관하게.
+        /// 그 밖에 라이터를 가지고 있으면 쓴다 (새 촛불이 생길 뿐 손해가 없으므로 아껴 둘 이유가 없다).
         /// </summary>
-        /// <param name="usable">지금 쓸 수 있는 아이템 (라이터는 꺼진 촛불이 있을 때만 들어 있다)</param>
+        /// <param name="usable">지금 쓸 수 있는 아이템</param>
         public static ItemType? ChooseItem(IReadOnlyList<ItemType> usable, int myCandles, double equity, AIPersonality personality, IRandom random)
         {
             if (usable == null || usable.Count == 0)
@@ -152,7 +153,8 @@ namespace LastGamble.AI
                 return null;
             }
 
-            if (ContainsItem(usable, ItemType.Lighter) && myCandles <= LighterMaxCandles)
+            bool hasLighter = ContainsItem(usable, ItemType.Lighter);
+            if (hasLighter && myCandles <= LighterMaxCandles)
             {
                 return ItemType.Lighter;
             }
@@ -175,7 +177,7 @@ namespace LastGamble.AI
                 }
             }
 
-            return null;
+            return hasLighter ? ItemType.Lighter : (ItemType?)null;
         }
 
         private static bool ContainsItem(IReadOnlyList<ItemType> list, ItemType item)

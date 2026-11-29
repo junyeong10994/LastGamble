@@ -12,8 +12,8 @@ namespace LastGamble.Data
         [SerializeField, Min(0f)] private float bacchus = 0.3f;
         [SerializeField, Min(0f)] private float lighter = 0.3f;
 
-        [Header("보유 한도 (넘치면 새로 받은 것을 버린다)")]
-        [SerializeField, Min(1)] private int maxHeld = ItemConfig.DefaultMaxHeld;
+        [Header("보유 한도 (0 = 제한 없음. 한도가 있으면 넘칠 때 새로 받은 것을 버린다)")]
+        [SerializeField, Min(0)] private int maxHeld = ItemConfig.DefaultMaxHeld;
 
         public ItemConfig ToConfig()
         {
