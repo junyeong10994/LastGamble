@@ -1,0 +1,550 @@
+using System.IO;
+using LastGamble.Core;
+using LastGamble.Data;
+using LastGamble.Game;
+using LastGamble.Presentation;
+using LastGamble.UI;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.InputSystem.UI;
+using UnityEngine.Rendering;
+using UnityEngine.SceneManagement;
+using UnityEngine.UI;
+using static LastGamble.EditorTools.BuildUtil;
+
+namespace LastGamble.EditorTools
+{
+    /// <summary>
+    /// Game 씬 자동 구성 (CLAUDE.md 7장 "에디터 작업 줄이기").
+    /// 메뉴 Tools > Last Gamble > Build Game Scene: 테이블, 의자, 상대·사신 임시 모델, 조명, 카메라,
+    /// 카드·촛불 배치 지점, UI 캔버스를 만들고 참조를 연결한 뒤 Assets/Scenes/Game.unity로 저장한다.
+    /// 씬은 매번 새로 만들어지므로, 씬을 손으로 고친 내용은 다시 빌드하면 사라진다.
+    /// </summary>
+    public static class GameSceneBuilder
+    {
+        public const string ScenePath = "Assets/Scenes/Game.unity";
+        public const string LightingPath = "Assets/Settings/GameLighting.lighting";
+
+        /// <summary>테이블보 윗면 높이. 카드·촛불은 이 높이에 놓인다.</summary>
+        public const float TableSurfaceY = 0.768f;
+
+        [MenuItem("Tools/Last Gamble/Build Game Scene", priority = 1)]
+        public static void BuildFromMenu()
+        {
+            if (File.Exists(ScenePath) &&
+                !EditorUtility.DisplayDialog("Game 씬 다시 만들기", ScenePath + "를 새로 만들어 덮어씁니다.\n씬을 직접 고친 내용은 사라집니다.", "만들기", "취소"))
+            {
+                return;
+            }
+
+            if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())
+            {
+                return;
+            }
+
+            Build();
+            EditorUtility.DisplayDialog("완료", "Game 씬을 만들었습니다.\n" + ScenePath, "확인");
+        }
+
+        /// <summary>명령줄(-executeMethod)용.</summary>
+        public static void BuildFromCommandLine()
+        {
+            Build();
+        }
+
+        public static void Build()
+        {
+            GameArt art = GameArtBuilder.Build();
+            Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            ConfigureRenderSettings();
+
+            var refs = new SceneRefs();
+            BuildEnvironment(art, refs);
+            BuildCharacters(art, refs);
+            BuildLayout(refs);
+            BuildCamera(refs);
+            BuildUI(refs);
+            BuildEventSystem();
+            BuildTableView(art, refs);
+            BuildSystems(refs);
+
+            EditorSceneManager.SaveScene(scene, ScenePath);
+            BuildSettingsUtil.EnsureScenes();
+            AssetDatabase.SaveAssets();
+            Debug.Log("[GameSceneBuilder] " + ScenePath + " 생성 완료");
+        }
+
+        // ------------------------------------------------------------------ 조명·안개
+
+        internal static void ConfigureRenderSettings()
+        {
+            RenderSettings.skybox = null;
+            RenderSettings.sun = null;
+            RenderSettings.ambientMode = AmbientMode.Flat;
+            RenderSettings.ambientLight = new Color(0.035f, 0.03f, 0.03f);
+            RenderSettings.reflectionIntensity = 0f;
+            RenderSettings.fog = true;
+            RenderSettings.fogMode = FogMode.ExponentialSquared;
+            RenderSettings.fogDensity = 0.3f;
+            RenderSettings.fogColor = Color.black;
+
+            var lighting = AssetDatabase.LoadAssetAtPath<LightingSettings>(LightingPath);
+            if (lighting == null)
+            {
+                lighting = new LightingSettings { name = "GameLighting" };
+                AssetDatabase.CreateAsset(lighting, LightingPath);
+            }
+
+            lighting.bakedGI = false;
+            lighting.realtimeGI = false;
+            Lightmapping.lightingSettings = lighting;
+        }
+
+        // ------------------------------------------------------------------ 환경
+
+        private static void BuildEnvironment(GameArt art, SceneRefs refs)
+        {
+            Transform environment = Empty("Environment", null, Vector3.zero).transform;
+            Prim(PrimitiveType.Plane, "Floor", environment, Vector3.zero, new Vector3(2f, 1f, 2f), art.Floor);
+
+            Transform table = Empty("Table", environment, Vector3.zero).transform;
+            Prim(PrimitiveType.Cube, "Top", table, new Vector3(0f, 0.74f, 0f), new Vector3(1.34f, 0.05f, 1.04f), art.Wood);
+            Prim(PrimitiveType.Cube, "Cloth", table, new Vector3(0f, 0.7655f, 0f), new Vector3(1.22f, 0.004f, 0.92f), art.Cloth);
+            for (int sx = -1; sx <= 1; sx += 2)
+            {
+                for (int sz = -1; sz <= 1; sz += 2)
+                {
+                    Prim(PrimitiveType.Cube, "Leg", table, new Vector3(sx * 0.6f, 0.36f, sz * 0.45f), new Vector3(0.06f, 0.72f, 0.06f), art.Wood);
+                }
+            }
+
+            // 테이블 위 조명 하나 (CLAUDE.md 6-2)
+            Transform lamp = Empty("Lamp", environment, new Vector3(0f, 1.72f, 0f)).transform;
+            Prim(PrimitiveType.Cylinder, "Cord", lamp, new Vector3(0f, 0.62f, 0f), new Vector3(0.01f, 0.6f, 0.01f), art.Metal);
+            Prim(PrimitiveType.Cylinder, "ShadeTop", lamp, new Vector3(0f, 0.06f, 0f), new Vector3(0.14f, 0.04f, 0.14f), art.Metal);
+            Prim(PrimitiveType.Cylinder, "Shade", lamp, new Vector3(0f, 0.01f, 0f), new Vector3(0.36f, 0.025f, 0.36f), art.Metal);
+            Prim(PrimitiveType.Sphere, "Bulb", lamp, new Vector3(0f, -0.03f, 0f), new Vector3(0.07f, 0.07f, 0.07f), art.Bulb);
+            GameObject spot = Empty("SpotLight", lamp, new Vector3(0f, -0.05f, 0f), new Vector3(90f, 0f, 0f));
+            Light spotLight = AddLight(spot, LightType.Spot, new Color(1f, 0.82f, 0.62f), 2.6f, 3.5f, LightShadows.Soft);
+            spotLight.spotAngle = 82f;
+            spotLight.innerSpotAngle = 46f;
+            spotLight.shadowStrength = 0.85f;
+            spot.AddComponent<LampFlicker>();
+            refs.Lamp = spotLight;
+
+            // 테이블에서 튀어 오르는 아주 약한 빛 (인물 윤곽이 겨우 보이는 정도)
+            GameObject bounce = Empty("BounceLight", environment, new Vector3(0f, 1.25f, 0.1f));
+            AddLight(bounce, LightType.Point, new Color(1f, 0.85f, 0.7f), 0.35f, 2.6f, LightShadows.None);
+
+            // 촛불 불빛: 자리별로 하나씩 두고 촛불 수에 따라 밝기를 바꾼다 (아래에서 얼굴을 비춘다)
+            refs.PlayerGlow = Glow("PlayerCandleGlow", environment, new Vector3(-0.33f, 0.95f, -0.24f), 1.0f);
+            refs.OpponentGlow = Glow("OpponentCandleGlow", environment, new Vector3(0.3f, 0.98f, 0.3f), 1.4f);
+            refs.PotGlow = Glow("PotCandleGlow", environment, new Vector3(-0.22f, 0.92f, 0.02f), 0.8f);
+        }
+
+        private static Light Glow(string name, Transform parent, Vector3 position, float range)
+        {
+            GameObject go = Empty(name, parent, position);
+            return AddLight(go, LightType.Point, new Color(1f, 0.7f, 0.42f), 0.15f, range, LightShadows.None);
+        }
+
+        // ------------------------------------------------------------------ 인물
+
+        private static void BuildCharacters(GameArt art, SceneRefs refs)
+        {
+            Transform characters = Empty("Characters", null, Vector3.zero).transform;
+
+            // 맞은편 자리 (로컬 +z가 주인공 쪽)
+            Transform seat = Empty("OpponentSeat", characters, new Vector3(0f, 0f, 0.98f), new Vector3(0f, 180f, 0f)).transform;
+            BuildChair(seat, art);
+            var view = seat.gameObject.AddComponent<OpponentView>();
+            GameObject player2 = InstantiateOverride("Opponent_Player2", seat) ?? BuildPerson("Player2", seat, art, art.Cardigan, art.Skin, art.Hair, PersonStyle.Bun);
+            GameObject player3 = InstantiateOverride("Opponent_Player3", seat) ?? BuildPerson("Player3", seat, art, art.Leather, art.Skin, art.Hair, PersonStyle.Broad);
+            GameObject player4 = InstantiateOverride("Opponent_Player4", seat) ?? BuildPerson("Player4", seat, art, art.Suit, art.PaleSkin, art.GreyHair, PersonStyle.Suit);
+            GameObject reaper = InstantiateOverride("Opponent_Reaper", seat) ?? BuildReaper("Reaper", seat, art, 0f);
+            Wire(view, "player2", player2);
+            Wire(view, "player3", player3);
+            Wire(view, "player4", player4);
+            Wire(view, "reaper", reaper);
+            player3.SetActive(false);
+            player4.SetActive(false);
+            reaper.SetActive(false);
+            refs.Opponent = view;
+
+            // 테이블 옆에 서 있는 사신 (딜러)
+            Vector3 dealerPosition = new Vector3(1.0f, 0f, 0.5f);
+            Vector3 toTable = -dealerPosition;
+            float yaw = Mathf.Atan2(toTable.x, toTable.z) * Mathf.Rad2Deg;
+            Transform dealer = Empty("Dealer", characters, dealerPosition, new Vector3(0f, yaw, 0f)).transform;
+            GameObject dealerModel = InstantiateOverride("Dealer", dealer) ?? BuildReaper("Model", dealer, art, 0.3f);
+            var dealerView = dealer.gameObject.AddComponent<DealerView>();
+            Wire(dealerView, "model", dealerModel);
+            refs.Dealer = dealerView;
+            refs.DeckAnchor = Empty("DeckAnchor", dealer, new Vector3(0f, 1.0f, 0.4f)).transform;
+            Prim(PrimitiveType.Cube, "DeckStack", dealerModel.transform, new Vector3(0f, 0.985f, 0.4f), new Vector3(0.09f, 0.025f, 0.126f), art.Robe);
+        }
+
+        private enum PersonStyle
+        {
+            Bun,
+            Broad,
+            Suit,
+        }
+
+        private static void BuildChair(Transform seat, GameArt art)
+        {
+            Transform chair = Empty("Chair", seat, Vector3.zero).transform;
+            Prim(PrimitiveType.Cube, "Seat", chair, new Vector3(0f, 0.46f, 0f), new Vector3(0.46f, 0.05f, 0.44f), art.DarkWood);
+            Prim(PrimitiveType.Cube, "Back", chair, new Vector3(0f, 0.8f, -0.21f), new Vector3(0.46f, 0.64f, 0.05f), art.DarkWood);
+            for (int sx = -1; sx <= 1; sx += 2)
+            {
+                for (int sz = -1; sz <= 1; sz += 2)
+                {
+                    Prim(PrimitiveType.Cube, "Leg", chair, new Vector3(sx * 0.2f, 0.22f, sz * 0.19f), new Vector3(0.04f, 0.44f, 0.04f), art.DarkWood);
+                }
+            }
+        }
+
+        /// <summary>임시 인물 모델 (캡슐 몸통 + 구 머리, 테이블에 손을 올린 자세).</summary>
+        private static GameObject BuildPerson(string name, Transform parent, GameArt art, Material clothes, Material skin, Material hair, PersonStyle style)
+        {
+            Transform root = Empty(name, parent, Vector3.zero).transform;
+            float width = style == PersonStyle.Broad ? 0.5f : style == PersonStyle.Suit ? 0.4f : 0.42f;
+            Prim(PrimitiveType.Capsule, "Torso", root, new Vector3(0f, 0.98f, 0f), new Vector3(width, 0.36f, 0.3f), clothes);
+            Prim(PrimitiveType.Sphere, "Head", root, new Vector3(0f, 1.5f, 0.02f), new Vector3(0.22f, 0.27f, 0.24f), skin);
+            Prim(PrimitiveType.Sphere, "Hair", root, new Vector3(0f, 1.565f, -0.015f), new Vector3(0.236f, 0.2f, 0.25f), hair);
+            Prim(PrimitiveType.Sphere, "EyeL", root, new Vector3(-0.045f, 1.52f, 0.128f), new Vector3(0.03f, 0.018f, 0.02f), art.Void);
+            Prim(PrimitiveType.Sphere, "EyeR", root, new Vector3(0.045f, 1.52f, 0.128f), new Vector3(0.03f, 0.018f, 0.02f), art.Void);
+            if (style == PersonStyle.Bun)
+            {
+                Prim(PrimitiveType.Sphere, "Bun", root, new Vector3(0f, 1.6f, -0.13f), new Vector3(0.11f, 0.11f, 0.11f), hair);
+            }
+            else if (style == PersonStyle.Suit)
+            {
+                Prim(PrimitiveType.Cube, "Collar", root, new Vector3(0f, 1.3f, 0.1f), new Vector3(0.13f, 0.07f, 0.05f), art.Shirt);
+            }
+
+            float shoulder = width * 0.48f;
+            Limb("ArmL", root, new Vector3(-shoulder, 1.22f, 0f), new Vector3(-0.17f, 0.81f, 0.47f), 0.09f, clothes);
+            Limb("ArmR", root, new Vector3(shoulder, 1.22f, 0f), new Vector3(0.17f, 0.81f, 0.47f), 0.09f, clothes);
+            Prim(PrimitiveType.Sphere, "HandL", root, new Vector3(-0.17f, 0.79f, 0.5f), new Vector3(0.07f, 0.045f, 0.09f), skin);
+            Prim(PrimitiveType.Sphere, "HandR", root, new Vector3(0.17f, 0.79f, 0.5f), new Vector3(0.07f, 0.045f, 0.09f), skin);
+            return root.gameObject;
+        }
+
+        /// <summary>후드를 쓴 사신. standingLift가 0이면 앉은 자세, 0보다 크면 서 있는 자세.</summary>
+        private static GameObject BuildReaper(string name, Transform parent, GameArt art, float standingLift)
+        {
+            Transform root = Empty(name, parent, Vector3.zero).transform;
+            bool standing = standingLift > 0f;
+            if (standing)
+            {
+                Prim(PrimitiveType.Capsule, "Robe", root, new Vector3(0f, 0.9f, 0f), new Vector3(0.52f, 0.9f, 0.44f), art.Robe);
+            }
+            else
+            {
+                Prim(PrimitiveType.Capsule, "Robe", root, new Vector3(0f, 1.0f, 0f), new Vector3(0.5f, 0.42f, 0.38f), art.Robe);
+            }
+
+            float headY = standing ? 1.84f : 1.56f;
+            Prim(PrimitiveType.Sphere, "Hood", root, new Vector3(0f, headY, -0.02f), new Vector3(0.36f, 0.42f, 0.38f), art.Robe);
+            Prim(PrimitiveType.Sphere, "Face", root, new Vector3(0f, headY - 0.04f, 0.12f), new Vector3(0.22f, 0.26f, 0.12f), art.Void);
+            Prim(PrimitiveType.Sphere, "EyeL", root, new Vector3(-0.045f, headY - 0.02f, 0.175f), new Vector3(0.028f, 0.028f, 0.02f), art.EyeGlow);
+            Prim(PrimitiveType.Sphere, "EyeR", root, new Vector3(0.045f, headY - 0.02f, 0.175f), new Vector3(0.028f, 0.028f, 0.02f), art.EyeGlow);
+
+            if (standing)
+            {
+                // 오른손으로 덱을 들고 테이블 쪽으로 내민 자세
+                Limb("ArmR", root, new Vector3(0.18f, 1.5f, 0.04f), new Vector3(0.03f, 1.0f, 0.36f), 0.1f, art.Robe);
+                Limb("ArmL", root, new Vector3(-0.22f, 1.5f, 0f), new Vector3(-0.26f, 1.0f, 0.06f), 0.1f, art.Robe);
+                Prim(PrimitiveType.Sphere, "HandR", root, new Vector3(0.02f, 0.96f, 0.4f), new Vector3(0.06f, 0.04f, 0.1f), art.PaleSkin);
+            }
+            else
+            {
+                Limb("ArmL", root, new Vector3(-0.23f, 1.24f, 0f), new Vector3(-0.17f, 0.81f, 0.47f), 0.1f, art.Robe);
+                Limb("ArmR", root, new Vector3(0.23f, 1.24f, 0f), new Vector3(0.17f, 0.81f, 0.47f), 0.1f, art.Robe);
+                Prim(PrimitiveType.Sphere, "HandL", root, new Vector3(-0.17f, 0.79f, 0.5f), new Vector3(0.05f, 0.035f, 0.1f), art.PaleSkin);
+                Prim(PrimitiveType.Sphere, "HandR", root, new Vector3(0.17f, 0.79f, 0.5f), new Vector3(0.05f, 0.035f, 0.1f), art.PaleSkin);
+            }
+
+            return root.gameObject;
+        }
+
+        // ------------------------------------------------------------------ 배치 지점
+
+        private static void BuildLayout(SceneRefs refs)
+        {
+            float y = TableSurfaceY;
+            Transform root = Empty("TableLayout", null, Vector3.zero).transform;
+            var layout = root.gameObject.AddComponent<TableLayout>();
+            Transform community = Empty("Community", root, new Vector3(0f, y, 0f)).transform;
+            Transform pot = Empty("Pot", root, new Vector3(-0.22f, y, 0.02f)).transform;
+            Transform playerCard0 = Empty("PlayerCard0", root, new Vector3(-0.058f, y, -0.27f), new Vector3(0f, -4f, 0f)).transform;
+            Transform playerCard1 = Empty("PlayerCard1", root, new Vector3(0.058f, y, -0.27f), new Vector3(0f, 4f, 0f)).transform;
+            Transform opponentCard0 = Empty("OpponentCard0", root, new Vector3(0.058f, y, 0.27f), new Vector3(0f, 4f, 0f)).transform;
+            Transform opponentCard1 = Empty("OpponentCard1", root, new Vector3(-0.058f, y, 0.27f), new Vector3(0f, -4f, 0f)).transform;
+            Transform playerDraw = Empty("PlayerDraw", root, new Vector3(0f, y, -0.13f)).transform;
+            Transform opponentDraw = Empty("OpponentDraw", root, new Vector3(0f, y, 0.13f)).transform;
+            // 촛불 줄은 카드를 가리지 않도록 각자의 왼쪽 앞에 둔다 (상대는 주인공이 볼 때 오른쪽 뒤)
+            Transform playerCandles = Empty("PlayerCandles", root, new Vector3(-0.36f, y, -0.33f)).transform;
+            Transform opponentCandles = Empty("OpponentCandles", root, new Vector3(0.36f, y, 0.33f)).transform;
+
+            Wire(layout, "deck", refs.DeckAnchor);
+            Wire(layout, "community", community);
+            Wire(layout, "pot", pot);
+            WireArray(layout, "playerCards", playerCard0, playerCard1);
+            WireArray(layout, "opponentCards", opponentCard0, opponentCard1);
+            Wire(layout, "playerDraw", playerDraw);
+            Wire(layout, "opponentDraw", opponentDraw);
+            Wire(layout, "playerCandles", playerCandles);
+            Wire(layout, "opponentCandles", opponentCandles);
+            SetFloat(layout, "candleSpacing", 0.042f);
+            refs.Layout = layout;
+        }
+
+        // ------------------------------------------------------------------ 카메라
+
+        private static void BuildCamera(SceneRefs refs)
+        {
+            GameObject go = Empty("PlayerCamera", null, new Vector3(0f, 1.2f, -0.92f));
+            go.tag = "MainCamera";
+            var camera = go.AddComponent<Camera>();
+            camera.clearFlags = CameraClearFlags.SolidColor;
+            camera.backgroundColor = Color.black;
+            camera.fieldOfView = 62f;
+            camera.nearClipPlane = 0.03f;
+            camera.farClipPlane = 25f;
+            go.transform.LookAt(new Vector3(0f, 0.88f, 0.3f));
+            go.AddComponent<AudioListener>();
+            go.AddComponent<SeatedCameraController>();
+            refs.Camera = camera;
+        }
+
+        // ------------------------------------------------------------------ UI
+
+        private static void BuildUI(SceneRefs refs)
+        {
+            var canvasGo = new GameObject("UI", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
+            var canvas = canvasGo.GetComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            canvas.sortingOrder = 10;
+            var scaler = canvasGo.GetComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1920f, 1080f);
+            scaler.matchWidthOrHeight = 0.5f;
+            canvasGo.AddComponent<KoreanFontApplier>();
+            Transform ui = canvasGo.transform;
+            refs.Canvas = canvas;
+
+            // HUD
+            RectTransform hudRect = Stretch("HUD", ui);
+            var hud = hudRect.gameObject.AddComponent<HUD>();
+            Wire(hud, "root", hudRect.gameObject);
+            Wire(hud, "opponentText", Label("Opponent", hudRect, string.Empty, 28, TextAnchor.UpperLeft, TextColor, new Vector2(0f, 1f), new Vector2(36f, -30f), new Vector2(1000f, 40f)));
+            Wire(hud, "handInfoText", Label("HandInfo", hudRect, string.Empty, 22, TextAnchor.UpperLeft, DimTextColor, new Vector2(0f, 1f), new Vector2(36f, -72f), new Vector2(1000f, 34f)));
+            Wire(hud, "potText", Label("Pot", hudRect, string.Empty, 28, TextAnchor.UpperRight, AccentColor, new Vector2(1f, 1f), new Vector2(-36f, -30f), new Vector2(700f, 40f)));
+            Wire(hud, "candleText", Label("Candles", hudRect, string.Empty, 22, TextAnchor.UpperRight, DimTextColor, new Vector2(1f, 1f), new Vector2(-36f, -72f), new Vector2(700f, 34f)));
+            // 행동 기록과 판정 결과는 상대 얼굴·테이블을 가리지 않도록 비어 있는 왼쪽 어둠에 둔다
+            Wire(hud, "actionText", Label("Action", hudRect, string.Empty, 30, TextAnchor.UpperLeft, TextColor, new Vector2(0f, 0.5f), new Vector2(40f, 340f), new Vector2(620f, 44f)));
+            Wire(hud, "resultText", Label("Result", hudRect, string.Empty, 30, TextAnchor.UpperLeft, AccentColor, new Vector2(0f, 0.5f), new Vector2(40f, 190f), new Vector2(620f, 200f)));
+            refs.Hud = hud;
+
+            // 베팅 버튼
+            RectTransform bettingRoot = Stretch("Betting", ui);
+            var betting = bettingRoot.gameObject.AddComponent<BettingUI>();
+            RectTransform panel = Rect("Panel", bettingRoot, new Vector2(0.5f, 0f), new Vector2(0f, 24f), new Vector2(860f, 150f));
+            Text prompt = Label("Prompt", panel, "당신의 차례", 26, TextAnchor.MiddleCenter, AccentColor, new Vector2(0.5f, 1f), new Vector2(0f, -14f), new Vector2(840f, 36f));
+            Button checkCall = Button("CheckCall", panel, "체크", new Vector2(0.5f, 0f), new Vector2(-280f, 10f), new Vector2(250f, 72f), out Text checkCallLabel);
+            Button raise = Button("Raise", panel, "레이즈 (+1)", new Vector2(0.5f, 0f), new Vector2(0f, 10f), new Vector2(250f, 72f), out Text raiseLabel);
+            Button fold = Button("Fold", panel, "포기", new Vector2(0.5f, 0f), new Vector2(280f, 10f), new Vector2(250f, 72f), out Text foldLabel);
+            Wire(betting, "panel", panel.gameObject);
+            Wire(betting, "checkCallButton", checkCall);
+            Wire(betting, "raiseButton", raise);
+            Wire(betting, "foldButton", fold);
+            Wire(betting, "checkCallLabel", checkCallLabel);
+            Wire(betting, "raiseLabel", raiseLabel);
+            Wire(betting, "foldLabel", foldLabel);
+            Wire(betting, "promptText", prompt);
+            refs.Betting = betting;
+
+            // 화면 페이드 (항상 맨 위)
+            Image fadeImage = StretchPanel("Fader", ui, Color.black);
+            var fadeGroup = fadeImage.gameObject.AddComponent<CanvasGroup>();
+            fadeGroup.alpha = 0f;
+            fadeGroup.blocksRaycasts = false;
+            var fader = fadeImage.gameObject.AddComponent<ScreenFader>();
+            Wire(fader, "image", fadeImage);
+            Wire(fader, "group", fadeGroup);
+            refs.Fader = fader;
+
+            // 자막 (사신 대사·인트로·엔딩): 검은/흰 화면 위에도 보이도록 페이드보다 위
+            RectTransform subtitleRect = Rect("Subtitle", ui, new Vector2(0.5f, 0f), new Vector2(0f, 200f), new Vector2(1500f, 70f));
+            var subtitleGroup = subtitleRect.gameObject.AddComponent<CanvasGroup>();
+            subtitleGroup.blocksRaycasts = false;
+            subtitleGroup.interactable = false;
+            Text subtitleText = StretchLabel("Text", subtitleRect, string.Empty, 34, TextAnchor.MiddleCenter, new Color(0.9f, 0.86f, 0.8f));
+            subtitleText.fontStyle = FontStyle.Italic;
+            var subtitle = subtitleRect.gameObject.AddComponent<SubtitleUI>();
+            Wire(subtitle, "text", subtitleText);
+            Wire(subtitle, "group", subtitleGroup);
+            refs.Subtitle = subtitle;
+
+            // 로비·게임오버·엔딩 안내 패널 (엔딩의 흰 화면 위에도 보이도록 페이드보다 위)
+            refs.Choice = BuildChoicePanel(ui);
+
+            // ESC 일시정지 메뉴 (맨 위)
+            BuildPauseMenu(ui);
+        }
+
+        private static void BuildPauseMenu(Transform ui)
+        {
+            RectTransform host = Stretch("PauseMenu", ui);
+            var menu = host.gameObject.AddComponent<PauseMenu>();
+            Image dim = StretchPanel("Root", host, new Color(0f, 0f, 0f, 0.8f));
+            Label("Title", dim.transform, "일시정지", 48, TextAnchor.MiddleCenter, AccentColor, new Vector2(0.5f, 0.5f), new Vector2(0f, 200f), new Vector2(800f, 70f));
+            Button resume = Button("Resume", dim.transform, "계속", new Vector2(0.5f, 0.5f), new Vector2(0f, 60f), new Vector2(320f, 72f), out _);
+            Button title = Button("Title", dim.transform, "타이틀로", new Vector2(0.5f, 0.5f), new Vector2(0f, -40f), new Vector2(320f, 72f), out _);
+            Button quit = Button("Quit", dim.transform, "게임 종료", new Vector2(0.5f, 0.5f), new Vector2(0f, -140f), new Vector2(320f, 72f), out _);
+            Wire(menu, "root", dim.gameObject);
+            Wire(menu, "resumeButton", resume);
+            Wire(menu, "titleButton", title);
+            Wire(menu, "quitButton", quit);
+        }
+
+        internal static ChoicePanel BuildChoicePanel(Transform ui)
+        {
+            RectTransform host = Stretch("ChoicePanel", ui);
+            var panel = host.gameObject.AddComponent<ChoicePanel>();
+            Image dim = StretchPanel("Root", host, new Color(0.02f, 0.015f, 0.015f, 0.84f));
+            var group = dim.gameObject.AddComponent<CanvasGroup>();
+            Text title = Label("Title", dim.transform, string.Empty, 56, TextAnchor.MiddleCenter, AccentColor, new Vector2(0.5f, 0.5f), new Vector2(0f, 190f), new Vector2(1400f, 90f));
+            Text body = Label("Body", dim.transform, string.Empty, 30, TextAnchor.MiddleCenter, TextColor, new Vector2(0.5f, 0.5f), new Vector2(0f, 30f), new Vector2(1300f, 220f));
+            var buttons = new Object[3];
+            var labels = new Object[3];
+            for (int i = 0; i < 3; i++)
+            {
+                buttons[i] = Button("Button" + i, dim.transform, "선택", new Vector2(0.5f, 0.5f), new Vector2((i - 1) * 340f, -170f), new Vector2(300f, 76f), out Text label, 30);
+                labels[i] = label;
+            }
+
+            Wire(panel, "root", dim.gameObject);
+            Wire(panel, "group", group);
+            Wire(panel, "titleText", title);
+            Wire(panel, "bodyText", body);
+            WireArray(panel, "buttons", buttons);
+            WireArray(panel, "labels", labels);
+            return panel;
+        }
+
+        internal static void BuildEventSystem()
+        {
+            // 입력 액션은 비워 둔다: InputSystemUIInputModule이 시작할 때 기본 UI 액션을 스스로 연결한다.
+            new GameObject("EventSystem", typeof(EventSystem), typeof(InputSystemUIInputModule));
+        }
+
+        // ------------------------------------------------------------------ 카드·촛불 연출, 게임 진행
+
+        private static void BuildTableView(GameArt art, SceneRefs refs)
+        {
+            var tableView = refs.Layout.gameObject.AddComponent<TableView>();
+            Wire(tableView, "layout", refs.Layout);
+            Wire(tableView, "cardArt", art.CardArt);
+            Wire(tableView, "cardFaceMaterial", art.CardFace);
+            Wire(tableView, "cardEdgeMaterial", art.CardEdge);
+            Wire(tableView, "waxMaterial", art.Wax);
+            Wire(tableView, "flameMaterial", art.Flame);
+            Wire(tableView, "playerGlow", refs.PlayerGlow);
+            Wire(tableView, "opponentGlow", refs.OpponentGlow);
+            Wire(tableView, "potGlow", refs.PotGlow);
+            refs.Table = tableView;
+        }
+
+        private static void BuildSystems(SceneRefs refs)
+        {
+            GameObject systems = Empty("GameSystems", null, Vector3.zero);
+
+            var match = systems.AddComponent<MatchController>();
+            Wire(match, "table", refs.Table);
+            Wire(match, "hud", refs.Hud);
+            Wire(match, "subtitle", refs.Subtitle);
+            Wire(match, "opponentView", refs.Opponent);
+            Wire(match, "dealer", refs.Dealer);
+            Wire(match, "dealerLines", LoadText(StoryDir + "/DealerLines.txt"));
+            refs.Match = match;
+
+            var flow = systems.AddComponent<GameFlowManager>();
+            Wire(flow, "matchController", match);
+            Wire(flow, "betting", refs.Betting);
+            Wire(flow, "hud", refs.Hud);
+            Wire(flow, "subtitle", refs.Subtitle);
+            Wire(flow, "fader", refs.Fader);
+            Wire(flow, "choicePanel", refs.Choice);
+            Wire(flow, "introText", LoadText(StoryDir + "/Intro.txt"));
+            Wire(flow, "endingText", LoadText(StoryDir + "/Ending.txt"));
+            WireArray(flow, "aiProfiles", BuildAIProfiles());
+            refs.Flow = flow;
+        }
+
+        /// <summary>상대별 AI 성향 에셋. 이미 있으면 사용자가 조정한 값을 그대로 둔다.</summary>
+        private static Object[] BuildAIProfiles()
+        {
+            const string directory = "Assets/Data/AI";
+            EnsureFolder(directory);
+            var opponents = new[] { OpponentId.Player2, OpponentId.Player3, OpponentId.Player4, OpponentId.Reaper };
+            var profiles = new Object[opponents.Length];
+            for (int i = 0; i < opponents.Length; i++)
+            {
+                string path = directory + "/AI_" + opponents[i] + ".asset";
+                var profile = AssetDatabase.LoadAssetAtPath<AIProfile>(path);
+                if (profile == null)
+                {
+                    profile = ScriptableObject.CreateInstance<AIProfile>();
+                    profile.ResetToDesignDefaults(opponents[i]);
+                    AssetDatabase.CreateAsset(profile, path);
+                }
+
+                profiles[i] = profile;
+            }
+
+            return profiles;
+        }
+
+        private const string StoryDir = "Assets/Data/Story";
+
+        private static TextAsset LoadText(string path)
+        {
+            var text = AssetDatabase.LoadAssetAtPath<TextAsset>(path);
+            if (text == null)
+            {
+                throw new FileNotFoundException("텍스트 데이터가 없다: " + path);
+            }
+
+            return text;
+        }
+
+        /// <summary>빌드 중 만든 주요 컴포넌트 (서로 연결할 때 사용).</summary>
+        internal sealed class SceneRefs
+        {
+            public Light Lamp;
+            public Light PlayerGlow;
+            public Light OpponentGlow;
+            public Light PotGlow;
+            public OpponentView Opponent;
+            public DealerView Dealer;
+            public Transform DeckAnchor;
+            public TableLayout Layout;
+            public Camera Camera;
+            public Canvas Canvas;
+            public HUD Hud;
+            public SubtitleUI Subtitle;
+            public BettingUI Betting;
+            public ScreenFader Fader;
+            public ChoicePanel Choice;
+            public TableView Table;
+            public MatchController Match;
+            public GameFlowManager Flow;
+        }
+    }
+}

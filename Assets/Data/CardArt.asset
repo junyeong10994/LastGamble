@@ -1,0 +1,38 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c3212fc663fa9d541be7d05813b06606, type: 3}
+  m_Name: CardArt
+  m_EditorClassIdentifier: LastGamble.Runtime::LastGamble.Data.CardArt
+  faces:
+  - {fileID: 2800000, guid: ed1f65861e990854cb94658f4dcb87e9, type: 3}
+  - {fileID: 2800000, guid: 7ebae7a79eba7be49afc60e34f09ab25, type: 3}
+  - {fileID: 2800000, guid: dff15571b38336d449747bb4f554029c, type: 3}
+  - {fileID: 2800000, guid: aa896f6c279efb64e8d7bfd502589b0b, type: 3}
+  - {fileID: 2800000, guid: ee5dccc6430c9f543b4e564b060e99fb, type: 3}
+  - {fileID: 2800000, guid: 5671d36d319a2b04ba9bf2fda6a373ad, type: 3}
+  - {fileID: 2800000, guid: 56c096821927a524c8bfdc751120da62, type: 3}
+  - {fileID: 2800000, guid: 7a832e6e436d83d4a88c46ef2f7e8f74, type: 3}
+  - {fileID: 2800000, guid: 349d2b66c205f494c8a6d5baf769687a, type: 3}
+  - {fileID: 2800000, guid: 78aa1f117a7e00345882addcf13c315e, type: 3}
+  - {fileID: 2800000, guid: 6041fc66977aa5746b67e777070c247e, type: 3}
+  - {fileID: 2800000, guid: 57903b9fc2e1c3b4790d5ea6a4a7fb83, type: 3}
+  - {fileID: 2800000, guid: 4dc7d8eccff26dd45b66979dd5368140, type: 3}
+  - {fileID: 2800000, guid: 9d1f1c76ab6ea484ab899e5ae74a8ad0, type: 3}
+  - {fileID: 2800000, guid: 8c56b61f397655b4bac8fc732a376ba2, type: 3}
+  - {fileID: 2800000, guid: fc0304d6dcaae4f468ef5be5cc049d72, type: 3}
+  - {fileID: 2800000, guid: 4fe277d69fdbcc748b575e58c476e846, type: 3}
+  - {fileID: 2800000, guid: 6b2cf3dae52f00049b1ae1fb1fd15d5a, type: 3}
+  - {fileID: 2800000, guid: 6c7ebcb15bfb39c4a95874cd732706fa, type: 3}
+  - {fileID: 2800000, guid: 60681f0fab6e48d4290bcb1eaa1667c2, type: 3}
+  - {fileID: 2800000, guid: 9be4fc8dae1dbf3488a13b1561c52a4e, type: 3}
+  - {fileID: 2800000, guid: 9be4fc8dae1dbf3488a13b1561c52a4e, type: 3}
+  back: {fileID: 2800000, guid: 87bbb18eb81904e48b72ea9b28c2a987, type: 3}

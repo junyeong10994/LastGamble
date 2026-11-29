@@ -1,0 +1,22 @@
+{
+    "name": "LastGamble.Editor",
+    "rootNamespace": "LastGamble.EditorTools",
+    "references": [
+        "LastGamble.Runtime",
+        "LastGamble.Core",
+        "LastGamble.AI",
+        "Unity.InputSystem",
+        "UnityEngine.UI"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

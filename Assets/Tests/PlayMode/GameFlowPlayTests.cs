@@ -1,0 +1,145 @@
+using System.Collections;
+using System.Collections.Generic;
+using System.IO;
+using LastGamble.Core;
+using LastGamble.Game;
+using LastGamble.Tools;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using UnityEngine.TestTools;
+
+namespace LastGamble.Tests
+{
+    /// <summary>
+    /// Game 씬을 실제로 열고 자동 진행(양쪽 AI)으로 연전 전체를 엔딩까지 돌려 본다 (연출·흐름 통합 테스트).
+    /// 명령줄에 -captureDir 경로를 주면 주요 장면을 PNG로 저장한다.
+    /// </summary>
+    public class GameFlowPlayTests
+    {
+        private const float TimeScale = 10f;
+        private const float TimeoutSeconds = 840f;
+
+        [TearDown]
+        public void TearDown()
+        {
+            Time.timeScale = 1f;
+            GameFlowManager.Test = null;
+        }
+
+        [UnityTest]
+        [Timeout(900000)]
+        public IEnumerator AutoPlay_FullGauntlet_ReachesEnding()
+        {
+            GameFlowManager.Test = new GameFlowManager.TestOptions { AutoPlay = true, Seed = 20261129, Pace = 0.4f };
+            Time.timeScale = TimeScale;
+            SceneManager.LoadScene("Game");
+            yield return null;
+            yield return null;
+
+            var flow = Object.FindFirstObjectByType<GameFlowManager>();
+            Assert.That(flow, Is.Not.Null, "Game 씬에 GameFlowManager가 없다");
+            MatchController controller = flow.MatchController;
+            string captureDir = CaptureUtil.GetCommandLineArg("-captureDir");
+            var captured = new HashSet<string>();
+
+            var matches = new List<(OpponentId opponent, MatchOutcome outcome)>();
+            flow.MatchFinished += (opponent, outcome) => matches.Add((opponent, outcome));
+
+            // 사신전 특수 규칙: 공용 카드가 공개된 뒤에는 베팅이 없어야 한다
+            var steps = new List<string>();
+            int reaperHandsWithCommunity = 0;
+            int normalHandsWithBetAfterCommunity = 0;
+            controller.Step += step =>
+            {
+                if (step == "HandStart")
+                {
+                    steps.Clear();
+                }
+
+                steps.Add(step);
+                if (step == "HandEnd")
+                {
+                    int community = steps.IndexOf("Community");
+                    if (community >= 0)
+                    {
+                        bool betAfter = steps.LastIndexOf("Bet") > community;
+                        if (controller.Opponent == OpponentId.Reaper)
+                        {
+                            Assert.That(betAfter, Is.False, "사신전인데 공용 카드 공개 뒤에 베팅이 있었다");
+                            reaperHandsWithCommunity++;
+                        }
+                        else if (betAfter)
+                        {
+                            normalHandsWithBetAfterCommunity++;
+                        }
+                    }
+                }
+
+                string key = controller.Opponent + "-" + step;
+                if (captureDir != null && (step == "Dealt" || step == "Showdown") && captured.Add(key))
+                {
+                    CaptureUtil.Capture(Camera.main, Path.Combine(captureDir, "flow-" + key + ".png"));
+                }
+            };
+
+            int hands = 0;
+            controller.HandFinished += hand =>
+            {
+                hands++;
+                CandleLedger ledger = controller.Match.Candles;
+                Assert.That(ledger.Pot, Is.EqualTo(0), "판이 끝났는데 판돈이 남아 있다");
+                Assert.That(controller.Table.GetCandleCount(Seat.Player), Is.EqualTo(ledger.Get(Seat.Player)), "주인공 촛불 연출 불일치");
+                Assert.That(controller.Table.GetCandleCount(Seat.Opponent), Is.EqualTo(ledger.Get(Seat.Opponent)), "상대 촛불 연출 불일치");
+            };
+
+            float start = Time.realtimeSinceStartup;
+            GameFlowState lastState = flow.State;
+            float stateEnteredAt = Time.time;
+            while (!flow.IsFinished)
+            {
+                Assert.That(Time.realtimeSinceStartup - start, Is.LessThan(TimeoutSeconds), "연전이 제한 시간 안에 끝나지 않았다");
+                if (flow.State != lastState)
+                {
+                    lastState = flow.State;
+                    stateEnteredAt = Time.time;
+                }
+
+                bool panelState = lastState == GameFlowState.Lobby || lastState == GameFlowState.GameOver || lastState == GameFlowState.Ending;
+                if (captureDir != null && panelState && Time.time - stateEnteredAt > 1.2f && captured.Add("state-" + lastState))
+                {
+                    CaptureUtil.Capture(Camera.main, Path.Combine(captureDir, "flow-" + lastState + ".png"));
+                }
+
+                yield return null;
+            }
+
+            // 연전 순서: 플레이어 2 → 3 → 4 → 사신, 지면 같은 상대와 다시
+            Assert.That(matches.Count, Is.GreaterThanOrEqualTo(4));
+            for (int i = 1; i < matches.Count; i++)
+            {
+                int previous = System.Array.IndexOf(GameFlowManager.Gauntlet, matches[i - 1].opponent);
+                int current = System.Array.IndexOf(GameFlowManager.Gauntlet, matches[i].opponent);
+                int expected = matches[i - 1].outcome == MatchOutcome.PlayerWon ? previous + 1 : previous;
+                Assert.That(current, Is.EqualTo(expected), "승부 " + i + "의 상대 순서가 틀렸다");
+            }
+
+            Assert.That(matches[matches.Count - 1].opponent, Is.EqualTo(OpponentId.Reaper));
+            Assert.That(matches[matches.Count - 1].outcome, Is.EqualTo(MatchOutcome.PlayerWon));
+            Assert.That(flow.Defeated, Is.EqualTo(GameFlowManager.Gauntlet));
+            Assert.That(reaperHandsWithCommunity, Is.GreaterThan(0), "사신전 규칙을 확인할 판이 없었다");
+
+            int losses = 0;
+            foreach (var match in matches)
+            {
+                if (match.outcome == MatchOutcome.PlayerLost)
+                {
+                    losses++;
+                }
+            }
+
+            Debug.Log("[Test] 연전 완료: 승부 " + matches.Count + "번(패배 " + losses + "), 판 " + hands + "개, 사신전 공용 카드 공개 판 " + reaperHandsWithCommunity
+                + ", 일반전 공개 뒤 베팅 판 " + normalHandsWithBetAfterCommunity + ", 실제 소요 " + (Time.realtimeSinceStartup - start).ToString("F1") + "초");
+        }
+    }
+}
