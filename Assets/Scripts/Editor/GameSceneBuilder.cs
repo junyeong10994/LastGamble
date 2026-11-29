@@ -78,7 +78,7 @@ namespace LastGamble.EditorTools
 
         // ------------------------------------------------------------------ 조명·안개
 
-        private static void ConfigureRenderSettings()
+        internal static void ConfigureRenderSettings()
         {
             RenderSettings.skybox = null;
             RenderSettings.sun = null;
@@ -351,18 +351,6 @@ namespace LastGamble.EditorTools
             Wire(hud, "resultText", Label("Result", hudRect, string.Empty, 30, TextAnchor.UpperLeft, AccentColor, new Vector2(0f, 0.5f), new Vector2(40f, 190f), new Vector2(620f, 200f)));
             refs.Hud = hud;
 
-            // 자막 (사신 대사)
-            RectTransform subtitleRect = Rect("Subtitle", ui, new Vector2(0.5f, 0f), new Vector2(0f, 200f), new Vector2(1500f, 70f));
-            var subtitleGroup = subtitleRect.gameObject.AddComponent<CanvasGroup>();
-            subtitleGroup.blocksRaycasts = false;
-            subtitleGroup.interactable = false;
-            Text subtitleText = StretchLabel("Text", subtitleRect, string.Empty, 34, TextAnchor.MiddleCenter, new Color(0.9f, 0.86f, 0.8f));
-            subtitleText.fontStyle = FontStyle.Italic;
-            var subtitle = subtitleRect.gameObject.AddComponent<SubtitleUI>();
-            Wire(subtitle, "text", subtitleText);
-            Wire(subtitle, "group", subtitleGroup);
-            refs.Subtitle = subtitle;
-
             // 베팅 버튼
             RectTransform bettingRoot = Stretch("Betting", ui);
             var betting = bettingRoot.gameObject.AddComponent<BettingUI>();
@@ -391,8 +379,38 @@ namespace LastGamble.EditorTools
             Wire(fader, "group", fadeGroup);
             refs.Fader = fader;
 
+            // 자막 (사신 대사·인트로·엔딩): 검은/흰 화면 위에도 보이도록 페이드보다 위
+            RectTransform subtitleRect = Rect("Subtitle", ui, new Vector2(0.5f, 0f), new Vector2(0f, 200f), new Vector2(1500f, 70f));
+            var subtitleGroup = subtitleRect.gameObject.AddComponent<CanvasGroup>();
+            subtitleGroup.blocksRaycasts = false;
+            subtitleGroup.interactable = false;
+            Text subtitleText = StretchLabel("Text", subtitleRect, string.Empty, 34, TextAnchor.MiddleCenter, new Color(0.9f, 0.86f, 0.8f));
+            subtitleText.fontStyle = FontStyle.Italic;
+            var subtitle = subtitleRect.gameObject.AddComponent<SubtitleUI>();
+            Wire(subtitle, "text", subtitleText);
+            Wire(subtitle, "group", subtitleGroup);
+            refs.Subtitle = subtitle;
+
             // 로비·게임오버·엔딩 안내 패널 (엔딩의 흰 화면 위에도 보이도록 페이드보다 위)
             refs.Choice = BuildChoicePanel(ui);
+
+            // ESC 일시정지 메뉴 (맨 위)
+            BuildPauseMenu(ui);
+        }
+
+        private static void BuildPauseMenu(Transform ui)
+        {
+            RectTransform host = Stretch("PauseMenu", ui);
+            var menu = host.gameObject.AddComponent<PauseMenu>();
+            Image dim = StretchPanel("Root", host, new Color(0f, 0f, 0f, 0.8f));
+            Label("Title", dim.transform, "일시정지", 48, TextAnchor.MiddleCenter, AccentColor, new Vector2(0.5f, 0.5f), new Vector2(0f, 200f), new Vector2(800f, 70f));
+            Button resume = Button("Resume", dim.transform, "계속", new Vector2(0.5f, 0.5f), new Vector2(0f, 60f), new Vector2(320f, 72f), out _);
+            Button title = Button("Title", dim.transform, "타이틀로", new Vector2(0.5f, 0.5f), new Vector2(0f, -40f), new Vector2(320f, 72f), out _);
+            Button quit = Button("Quit", dim.transform, "게임 종료", new Vector2(0.5f, 0.5f), new Vector2(0f, -140f), new Vector2(320f, 72f), out _);
+            Wire(menu, "root", dim.gameObject);
+            Wire(menu, "resumeButton", resume);
+            Wire(menu, "titleButton", title);
+            Wire(menu, "quitButton", quit);
         }
 
         internal static ChoicePanel BuildChoicePanel(Transform ui)
@@ -420,7 +438,7 @@ namespace LastGamble.EditorTools
             return panel;
         }
 
-        private static void BuildEventSystem()
+        internal static void BuildEventSystem()
         {
             // 입력 액션은 비워 둔다: InputSystemUIInputModule이 시작할 때 기본 UI 액션을 스스로 연결한다.
             new GameObject("EventSystem", typeof(EventSystem), typeof(InputSystemUIInputModule));
@@ -463,6 +481,8 @@ namespace LastGamble.EditorTools
             Wire(flow, "subtitle", refs.Subtitle);
             Wire(flow, "fader", refs.Fader);
             Wire(flow, "choicePanel", refs.Choice);
+            Wire(flow, "introText", LoadText(StoryDir + "/Intro.txt"));
+            Wire(flow, "endingText", LoadText(StoryDir + "/Ending.txt"));
             WireArray(flow, "aiProfiles", BuildAIProfiles());
             refs.Flow = flow;
         }

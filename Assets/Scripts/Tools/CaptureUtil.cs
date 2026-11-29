@@ -37,7 +37,7 @@ namespace LastGamble.Tools
                 restore.Add((canvas, canvas.renderMode, canvas.worldCamera, canvas.planeDistance));
                 canvas.renderMode = RenderMode.ScreenSpaceCamera;
                 canvas.worldCamera = camera;
-                canvas.planeDistance = 0.4f;
+                canvas.planeDistance = camera.nearClipPlane + 0.01f; // 가까운 물체에 가려지지 않게
                 var fonts = canvas.GetComponent<KoreanFontApplier>();
                 if (fonts != null && !Application.isPlaying)
                 {

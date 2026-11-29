@@ -6,6 +6,7 @@ using LastGamble.Core;
 using LastGamble.Data;
 using LastGamble.UI;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace LastGamble.Game
 {
@@ -22,7 +23,7 @@ namespace LastGamble.Game
     }
 
     /// <summary>
-    /// 게임 전체 흐름 (CLAUDE.md 2장): 인트로 → [승부: 플레이어 2] → 로비 → [플레이어 3] → 로비 → [플레이어 4] → 로비 → [사신] → 엔딩.
+    /// 게임 전체 흐름 (CLAUDE.md 2장): 인트로 → [승부: 플레이어 2] → 로비 → [플레이어 3] → 로비 → [플레이어 4] → 로비 → [사신] → 엔딩 → 타이틀.
     /// 승부에서 지면 게임오버 → "다시 도전"으로 같은 상대와 처음부터 다시 한다.
     /// </summary>
     public sealed class GameFlowManager : MonoBehaviour
@@ -30,12 +31,16 @@ namespace LastGamble.Game
         /// <summary>연전 순서.</summary>
         public static readonly OpponentId[] Gauntlet = { OpponentId.Player2, OpponentId.Player3, OpponentId.Player4, OpponentId.Reaper };
 
+        private static readonly Color EndingTextColor = new Color(0.12f, 0.1f, 0.1f);
+
         [SerializeField] private MatchController matchController;
         [SerializeField] private BettingUI betting;
         [SerializeField] private HUD hud;
         [SerializeField] private SubtitleUI subtitle;
         [SerializeField] private ScreenFader fader;
         [SerializeField] private ChoicePanel choicePanel;
+        [SerializeField] private TextAsset introText;
+        [SerializeField] private TextAsset endingText;
         [Tooltip("상대별 AI 성향 (Assets/Data/AI)")]
         [SerializeField] private AIProfile[] aiProfiles;
         [Tooltip("켜면 주인공도 AI가 대신 둔다 (테스트용)")]
@@ -70,10 +75,15 @@ namespace LastGamble.Game
             var random = new GameRandom(Seed);
             Debug.Log("[GameFlow] 시드 " + Seed);
 
-            _auto = autoPlay || (Test != null && Test.AutoPlay);
+            _auto = autoPlay || (Test != null && Test.AutoPlay) || LaunchOptions.AutoPlay;
             if (Test != null && Test.Pace > 0f)
             {
                 matchController.Pace = Test.Pace;
+            }
+
+            if (LaunchOptions.AutoPlay)
+            {
+                Time.timeScale = LaunchOptions.TimeScale;
             }
 
             matchController.PlayerDecider = _auto
@@ -90,12 +100,13 @@ namespace LastGamble.Game
             hud.Clear();
             betting.Hide();
             choicePanel.Hide();
+            fader.SetColor(Color.black);
             fader.SetAlpha(1f);
 
-            int startIndex = Test != null ? Array.IndexOf(Gauntlet, Test.StartAt) : 0;
-            yield return Intro(Gauntlet[Mathf.Max(0, startIndex)]);
+            int startIndex = Test != null ? Mathf.Max(0, Array.IndexOf(Gauntlet, Test.StartAt)) : 0;
+            yield return Intro(Gauntlet[startIndex]);
 
-            for (int i = Mathf.Max(0, startIndex); i < Gauntlet.Length; i++)
+            for (int i = startIndex; i < Gauntlet.Length; i++)
             {
                 OpponentId opponent = Gauntlet[i];
                 MatchOutcome outcome = MatchOutcome.InProgress;
@@ -106,20 +117,24 @@ namespace LastGamble.Game
                     MatchFinished?.Invoke(opponent, outcome);
                     if (outcome != MatchOutcome.PlayerWon)
                     {
-                        yield return GameOver(opponent);
+                        bool retry = true;
+                        yield return GameOver(opponent, choice => retry = choice);
+                        if (!retry)
+                        {
+                            yield break;
+                        }
                     }
                 }
 
                 _defeated.Add(opponent);
-                yield return subtitle.Say(matchController.Lines.Get("player_won_match", "운이 좋군. 다음은 어떨까."), 2.2f);
                 if (i < Gauntlet.Length - 1)
                 {
+                    yield return subtitle.Say(matchController.Lines.Get("player_won_match", "운이 좋군. 다음은 어떨까."), 2.2f);
                     yield return Lobby(opponent, Gauntlet[i + 1]);
                 }
             }
 
             yield return Ending();
-            State = GameFlowState.Finished;
         }
 
         // ------------------------------------------------------------------ 단계
@@ -128,8 +143,18 @@ namespace LastGamble.Game
         {
             State = GameFlowState.Intro;
             matchController.PrepareTable(first);
-            yield return fader.FadeTo(0f, 1.5f);
+            hud.SetVisible(false);
+
+            // 1. 검은 화면에 자막 몇 줄
+            foreach (string line in StoryText.From(introText).GetAll("line"))
+            {
+                yield return subtitle.Say(line, 2.2f);
+            }
+
+            // 2. 눈을 뜬다 (페이드 인)  3. 사신의 대사
+            yield return fader.FadeTo(0f, 2f);
             yield return subtitle.Say(matchController.Lines.Get("intro_dealer", "살고 싶다면, 이기면 된다."), 2.4f);
+            hud.SetVisible(true);
         }
 
         private IEnumerator Lobby(OpponentId defeated, OpponentId next)
@@ -147,12 +172,21 @@ namespace LastGamble.Game
             yield return fader.FadeTo(0f, 0.8f);
         }
 
-        private IEnumerator GameOver(OpponentId opponent)
+        private IEnumerator GameOver(OpponentId opponent, Action<bool> onRetry)
         {
             State = GameFlowState.GameOver;
             yield return subtitle.Say(matchController.Lines.Get("player_lost_match", "여기까지다."), 2f);
             string body = "내 촛불이 모두 꺼졌다.\n\n다시 도전하면 같은 상대와 처음부터 겨룬다.\n상대: " + OpponentInfo.DisplayName(opponent);
-            yield return choicePanel.Show("여기까지다.", body, new[] { "다시 도전" }, null, _auto ? 1.5f : -1f);
+            int choice = 0;
+            yield return choicePanel.Show("여기까지다.", body, new[] { "다시 도전", "타이틀로" }, index => choice = index, _auto ? 1.5f : -1f);
+            if (choice == 1)
+            {
+                onRetry(false);
+                PauseMenu.GoToTitle();
+                yield break;
+            }
+
+            onRetry(true);
             yield return fader.FadeTo(1f, 0.6f);
             matchController.PrepareTable(opponent);
             yield return fader.FadeTo(0f, 0.8f);
@@ -161,10 +195,40 @@ namespace LastGamble.Game
         private IEnumerator Ending()
         {
             State = GameFlowState.Ending;
+            yield return subtitle.Say(matchController.Lines.Get("reaper_defeated", "…이기는군. 돌아가라."), 2.2f);
+
+            // 1. 화면이 하얗게 번진다
             hud.SetVisible(false);
             fader.SetColor(Color.white);
             yield return fader.FadeTo(1f, 2.5f);
-            yield return choicePanel.Show("Last Gamble", "사신의 촛불이 모두 꺼졌다.", new[] { "끝" }, null, _auto ? 1.5f : -1f);
+
+            // 2~3. 자막: 병원 → 기억 → 절망 → 자신감
+            StoryText story = StoryText.From(endingText);
+            subtitle.SetTextColor(EndingTextColor);
+            foreach (string line in story.GetAll("line"))
+            {
+                yield return subtitle.Say(line, 2.6f);
+            }
+
+            // 4. 다시 도박하러 걸어가는 뒷모습 → 페이드 아웃
+            yield return fader.ColorTo(Color.black, 2f);
+            subtitle.SetTextColor(new Color(0.9f, 0.86f, 0.8f));
+            yield return subtitle.Say(story.Get("final", "그는 다시 걸어 나갔다."), 2.8f);
+
+            yield return choicePanel.Show("Last Gamble", "끝까지 함께해 주셔서 고맙습니다.", new[] { "타이틀로" }, null, _auto ? 1f : -1f);
+            State = GameFlowState.Finished;
+            Debug.Log("[GameFlow] 엔딩 완료");
+
+            if (LaunchOptions.AutoPlay && !Application.isEditor)
+            {
+                Application.Quit(0);
+                yield break;
+            }
+
+            if (Test == null)
+            {
+                PauseMenu.GoToTitle();
+            }
         }
 
         private static void LogDecision(BetDecisionContext context, AIDecision decision)

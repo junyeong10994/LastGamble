@@ -20,6 +20,14 @@ namespace LastGamble.EditorTools
             CaptureUtil.Capture(Camera.main, CaptureUtil.GetCommandLineArg("-captureOut") ?? "Temp/capture.png");
         }
 
+        /// <summary>두 씬을 모두 만들고 타이틀 화면을 캡처한다.</summary>
+        public static void BuildAllAndCaptureTitle()
+        {
+            BuildTools.BuildAllScenes();
+            EditorSceneManager.OpenScene(TitleSceneBuilder.ScenePath);
+            CaptureUtil.Capture(Camera.main, CaptureUtil.GetCommandLineArg("-captureOut") ?? "Temp/title.png");
+        }
+
         /// <summary>UI가 어떻게 보이는지 확인하기 위한 예시 내용.</summary>
         private static void ShowUiPreview()
         {

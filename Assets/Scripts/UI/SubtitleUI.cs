@@ -57,6 +57,12 @@ namespace LastGamble.UI
             group.alpha = 1f;
         }
 
+        /// <summary>글자색 (엔딩의 흰 화면 위에서는 어둡게).</summary>
+        public void SetTextColor(Color color)
+        {
+            text.color = color;
+        }
+
         public void HideImmediate()
         {
             if (_running != null)

@@ -24,6 +24,22 @@ namespace LastGamble.UI
             group.blocksRaycasts = alpha > 0.01f;
         }
 
+        /// <summary>불투명도는 그대로 두고 색만 바꾼다 (흰 화면 → 검은 화면).</summary>
+        public IEnumerator ColorTo(Color target, float duration)
+        {
+            Color start = image.color;
+            target.a = 1f;
+            float elapsed = 0f;
+            while (elapsed < duration)
+            {
+                elapsed += Time.deltaTime;
+                image.color = Color.Lerp(start, target, elapsed / duration);
+                yield return null;
+            }
+
+            image.color = target;
+        }
+
         public IEnumerator FadeTo(float target, float duration)
         {
             float start = group.alpha;
