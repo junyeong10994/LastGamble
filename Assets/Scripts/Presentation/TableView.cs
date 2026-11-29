@@ -18,6 +18,8 @@ namespace LastGamble.Presentation
         [SerializeField] private Material cardEdgeMaterial;
         [SerializeField] private Material waxMaterial;
         [SerializeField] private Material flameMaterial;
+        [Tooltip("아이템 임시 모델에 색을 입힐 기본 머티리얼")]
+        [SerializeField] private Material litMaterial;
         [SerializeField] private Light playerGlow;
         [SerializeField] private Light opponentGlow;
         [SerializeField] private Light potGlow;
@@ -32,8 +34,11 @@ namespace LastGamble.Presentation
         private readonly CardView[,] _hole = new CardView[2, HandState.HoleCardCount];
         private readonly List<CandleView>[] _rows = { new List<CandleView>(), new List<CandleView>() };
         private readonly List<CandleView> _pot = new List<CandleView>();
+        private readonly List<ItemView>[] _items = { new List<ItemView>(), new List<ItemView>() };
+        private readonly Dictionary<Color, Material> _tinted = new Dictionary<Color, Material>();
         private Material _backMaterial;
         private Transform _objects;
+        private Light _effectLight;
 
         public TableLayout Layout => layout;
 
@@ -48,6 +53,156 @@ namespace LastGamble.Presentation
         {
             _objects = new GameObject("TableObjects").transform;
             _objects.SetParent(transform, false);
+
+            // 아이템 사용 때 잠깐 번쩍이는 빛 (라이터 불꽃, 담뱃불, 박카스의 붉은 빛)
+            var effect = new GameObject("EffectLight");
+            effect.transform.SetParent(transform, false);
+            _effectLight = effect.AddComponent<Light>();
+            _effectLight.type = LightType.Point;
+            _effectLight.range = 1.2f;
+            _effectLight.intensity = 0f;
+            _effectLight.shadows = LightShadows.None;
+        }
+
+        // ------------------------------------------------------------------ 아이템 (CLAUDE.md 4-8)
+
+        public int GetItemCount(Seat seat)
+        {
+            return _items[(int)seat].Count;
+        }
+
+        /// <summary>판 시작: 딜러가 아이템을 건넨다. 자리가 없으면(보유 한도) 테이블 아래로 떨어뜨려 버린다.</summary>
+        public IEnumerator GiveItem(Seat seat, ItemType item, bool kept)
+        {
+            ItemView view = ItemView.Create(_objects, item, Tint);
+            view.transform.SetPositionAndRotation(layout.Deck.position, Quaternion.identity);
+            if (kept)
+            {
+                _items[(int)seat].Add(view);
+                yield return AnimateItems(seat);
+                yield break;
+            }
+
+            Vector3 near = layout.GetItemPosition(seat, _items[(int)seat].Count);
+            yield return Tween.Move(view.transform, near, Quaternion.identity, cardFlightTime, 0.08f);
+            yield return Tween.Move(view.transform, near + Vector3.down * 0.25f, Quaternion.Euler(70f, 0f, 30f), 0.4f);
+            Destroy(view.gameObject);
+        }
+
+        /// <summary>아이템 사용: 들어 올리며 사라지고, 종류에 맞는 빛이 번쩍인다.</summary>
+        public IEnumerator UseItem(Seat seat, ItemType item)
+        {
+            List<ItemView> list = _items[(int)seat];
+            ItemView view = list.Find(v => v != null && v.Item == item);
+            Vector3 position = view != null ? view.transform.position : layout.GetItemPosition(seat, 0);
+            if (view != null)
+            {
+                list.Remove(view);
+                StartCoroutine(Tween.Move(view.transform, position + Vector3.up * 0.12f, Quaternion.Euler(0f, 90f, 0f), 0.35f));
+            }
+
+            Color color = item == ItemType.Lighter ? new Color(1f, 0.75f, 0.35f) : item == ItemType.Cigarette ? new Color(1f, 0.45f, 0.15f) : new Color(1f, 0.12f, 0.08f);
+            float intensity = item == ItemType.Bacchus ? 2.2f : 1.4f;
+            Vector3 flashAt = item == ItemType.Bacchus ? layout.Community.position + Vector3.up * 0.4f : position + Vector3.up * 0.15f;
+            yield return Flash(flashAt, color, intensity, item == ItemType.Bacchus ? 1.1f : 0.7f);
+            if (view != null)
+            {
+                Destroy(view.gameObject);
+            }
+
+            yield return AnimateItems(seat);
+        }
+
+        /// <summary>장부와 맞춘다 (승부 시작·안전장치).</summary>
+        public void SyncItems(ItemInventory inventory)
+        {
+            foreach (Seat seat in new[] { Seat.Player, Seat.Opponent })
+            {
+                List<ItemView> list = _items[(int)seat];
+                foreach (ItemView view in list)
+                {
+                    if (view != null)
+                    {
+                        Destroy(view.gameObject);
+                    }
+                }
+
+                list.Clear();
+                if (inventory == null)
+                {
+                    continue;
+                }
+
+                foreach (ItemType item in inventory.Get(seat))
+                {
+                    list.Add(ItemView.Create(_objects, item, Tint));
+                }
+
+                for (int i = 0; i < list.Count; i++)
+                {
+                    list[i].transform.SetPositionAndRotation(layout.GetItemPosition(seat, i), Quaternion.identity);
+                }
+            }
+        }
+
+        private IEnumerator AnimateItems(Seat seat)
+        {
+            List<ItemView> list = _items[(int)seat];
+            var moves = new List<IEnumerator>();
+            for (int i = 0; i < list.Count; i++)
+            {
+                moves.Add(Tween.Move(list[i].transform, layout.GetItemPosition(seat, i), Quaternion.identity, cardFlightTime, 0.06f));
+            }
+
+            yield return Tween.All(this, moves);
+        }
+
+        /// <summary>담배: 상대 카드 한 장이 잠깐 들려 주인공 쪽으로 앞면을 보인다 (주인공만 본다).</summary>
+        public IEnumerator PeekHoleCard(Seat owner, int index, float hold)
+        {
+            CardView view = _hole[(int)owner, index];
+            if (view == null)
+            {
+                yield break;
+            }
+
+            Transform slot = layout.GetCardSlot(owner, index);
+            Vector3 restPosition = view.transform.position;
+            Quaternion restRotation = view.transform.rotation;
+            Quaternion tilted = slot.rotation * Quaternion.Euler(-55f, 0f, 0f);
+            yield return view.MoveTo(restPosition + Vector3.up * 0.07f + Vector3.back * 0.03f, tilted, 0.3f, 0f);
+            yield return new WaitForSeconds(hold);
+            yield return view.MoveTo(restPosition, restRotation, 0.3f, 0f);
+        }
+
+        /// <summary>잠깐 번쩍이는 빛.</summary>
+        public IEnumerator Flash(Vector3 position, Color color, float intensity, float duration)
+        {
+            _effectLight.transform.position = position;
+            _effectLight.color = color;
+            float elapsed = 0f;
+            while (elapsed < duration)
+            {
+                elapsed += Time.deltaTime;
+                float k = elapsed / duration;
+                _effectLight.intensity = intensity * (k < 0.2f ? k / 0.2f : 1f - (k - 0.2f) / 0.8f);
+                yield return null;
+            }
+
+            _effectLight.intensity = 0f;
+        }
+
+        private Material Tint(Color color, float smoothness)
+        {
+            if (!_tinted.TryGetValue(color, out Material material))
+            {
+                material = new Material(litMaterial != null ? litMaterial : waxMaterial) { name = "Item " + color };
+                material.SetColor("_BaseColor", color);
+                material.SetFloat("_Smoothness", smoothness);
+                _tinted[color] = material;
+            }
+
+            return material;
         }
 
         // ------------------------------------------------------------------ 카드
@@ -216,6 +371,32 @@ namespace LastGamble.Presentation
         {
             _rows[(int)winner].AddRange(_pot);
             _pot.Clear();
+            yield return AnimateCandles();
+        }
+
+        /// <summary>라이터: 꺼진 촛불 하나를 다시 켜서 자리 줄에 놓는다.</summary>
+        public IEnumerator AddCandle(Seat seat)
+        {
+            List<CandleView> row = _rows[(int)seat];
+            CandleView candle = CandleView.Create(_objects, waxMaterial, flameMaterial);
+            Vector3 target = layout.GetCandlePosition(seat, row.Count, row.Count + 1);
+            candle.transform.SetPositionAndRotation(target + Vector3.up * 0.15f, Quaternion.identity);
+            row.Add(candle);
+            StartCoroutine(Flash(target + Vector3.up * 0.12f, new Color(1f, 0.75f, 0.35f), 1.6f, 0.8f));
+            yield return AnimateCandles();
+        }
+
+        /// <summary>박카스 추가 정산: 자리에서 자리로 촛불을 옮긴다.</summary>
+        public IEnumerator TransferCandles(Seat from, Seat to, int count)
+        {
+            List<CandleView> source = _rows[(int)from];
+            for (int i = 0; i < count && source.Count > 0; i++)
+            {
+                CandleView candle = source[source.Count - 1];
+                source.RemoveAt(source.Count - 1);
+                _rows[(int)to].Add(candle);
+            }
+
             yield return AnimateCandles();
         }
 

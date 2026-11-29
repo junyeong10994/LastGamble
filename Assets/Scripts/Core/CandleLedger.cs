@@ -4,7 +4,7 @@ namespace LastGamble.Core
 {
     /// <summary>
     /// 양쪽의 남은 촛불과 판돈을 관리한다 (촛불 = 목숨이자 칩, CLAUDE.md 4-2).
-    /// 촛불은 사라지지 않고 자리 ↔ 판돈 사이로만 이동하므로 Total은 승부 내내 일정하다.
+    /// 촛불은 사라지지 않고 자리 ↔ 판돈 사이로만 이동하므로 Total은 일정하다 (라이터로 다시 켤 때만 1씩 늘어난다).
     /// </summary>
     public sealed class CandleLedger
     {
@@ -52,6 +52,43 @@ namespace LastGamble.Core
         public int GetCommitted(Seat seat)
         {
             return _committed[(int)seat];
+        }
+
+        /// <summary>이 자리가 가진 촛불 = 앞에 놓인 것 + 이번 판에 판돈으로 건 것.</summary>
+        public int GetOwned(Seat seat)
+        {
+            return Get(seat) + GetCommitted(seat);
+        }
+
+        /// <summary>라이터: 꺼진 촛불이 있는지 (가진 촛불이 승부 시작 수보다 적은지).</summary>
+        public bool CanRelight(Seat seat)
+        {
+            return GetOwned(seat) < GetStarting(seat);
+        }
+
+        /// <summary>라이터: 꺼진 촛불 하나를 다시 켜서 자리에 놓는다.</summary>
+        public void Relight(Seat seat)
+        {
+            if (!CanRelight(seat))
+            {
+                throw new InvalidOperationException(seat + "에게는 다시 켤 촛불이 없다 (시작 촛불 수를 넘을 수 없다).");
+            }
+
+            _stacks[(int)seat]++;
+        }
+
+        /// <summary>자리에서 자리로 촛불을 옮긴다 (박카스 추가 정산). 모자라면 있는 만큼만. 옮긴 개수를 돌려준다.</summary>
+        public int Transfer(Seat from, Seat to, int amount)
+        {
+            if (amount < 0)
+            {
+                throw new ArgumentOutOfRangeException(nameof(amount));
+            }
+
+            int moved = Math.Min(amount, _stacks[(int)from]);
+            _stacks[(int)from] -= moved;
+            _stacks[(int)to] += moved;
+            return moved;
         }
 
         /// <summary>이 자리의 촛불을 판돈으로 옮긴다.</summary>

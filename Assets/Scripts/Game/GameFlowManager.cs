@@ -43,6 +43,8 @@ namespace LastGamble.Game
         [SerializeField] private TextAsset endingText;
         [Tooltip("상대별 AI 성향 (Assets/Data/AI)")]
         [SerializeField] private AIProfile[] aiProfiles;
+        [Tooltip("아이템 지급 확률·보유 한도 (Assets/Data/ItemConfig.asset)")]
+        [SerializeField] private ItemConfigAsset itemConfig;
         [Tooltip("켜면 주인공도 AI가 대신 둔다 (테스트용)")]
         [SerializeField] private bool autoPlay;
         [Tooltip("AI 결정 근거(추정 승률)를 콘솔에 남긴다")]
@@ -93,9 +95,12 @@ namespace LastGamble.Game
             if (logAIDecisions)
             {
                 opponentAI.Decided += LogDecision;
+                opponentAI.ItemChosen += (context, item, equity) =>
+                    Debug.Log("[AI] " + OpponentInfo.ShortName(context.Opponent) + " 아이템 " + item.ToKoreanName() + " (승률 " + equity.ToString("0.00") + ", 촛불 " + context.MyCandles + ")");
             }
 
             matchController.OpponentDecider = opponentAI;
+            matchController.ItemConfig = itemConfig != null ? itemConfig.ToConfig() : ItemConfig.Default;
 
             hud.Clear();
             betting.Hide();

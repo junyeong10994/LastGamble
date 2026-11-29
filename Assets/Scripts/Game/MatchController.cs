@@ -28,10 +28,17 @@ namespace LastGamble.Game
 
         private StoryText _lines;
         private OpponentId _opponent;
+        private IRandom _random;
 
         public IBetDecider PlayerDecider { get; set; }
 
         public IBetDecider OpponentDecider { get; set; }
+
+        /// <summary>아이템 지급 확률·보유 한도 (null이면 기획서 기본값).</summary>
+        public ItemConfig ItemConfig { get; set; }
+
+        /// <summary>아이템을 쓸 때마다 (사운드·테스트·밸런스 기록용).</summary>
+        public event Action<ItemUse> ItemUsed;
 
         /// <summary>진행 중(또는 마지막) 승부.</summary>
         public MatchState Match { get; private set; }
@@ -67,6 +74,7 @@ namespace LastGamble.Game
             dealer.SetVisible(opponent != OpponentId.Reaper);
             table.DestroyCards();
             table.SetupCandles(config.PlayerStartingCandles, config.OpponentStartingCandles);
+            table.SyncItems(null);
             hud.Clear();
             hud.SetOpponent(OpponentInfo.DisplayName(opponent));
             hud.SetCounts(0, config.PlayerStartingCandles, config.OpponentStartingCandles);
@@ -80,8 +88,9 @@ namespace LastGamble.Game
             }
 
             IsRunning = true;
+            _random = random;
             PrepareTable(opponent);
-            Match = new MatchState(MatchConfig.For(opponent), random);
+            Match = new MatchState(MatchConfig.For(opponent), random, null, ItemConfig);
             hud.SetVisible(true);
 
             string opening = opponent == OpponentId.Reaper
@@ -92,6 +101,11 @@ namespace LastGamble.Game
             {
                 // 사신전 특수 규칙은 반칙이 아니라 공개된 규칙으로 안내한다 (CLAUDE.md 11-2)
                 yield return subtitle.Say(Lines.Get("reaper_rule", "내 판에서는 공용 카드를 마지막 베팅이 끝난 뒤에 연다."), 3f * pace);
+            }
+
+            if (Match.Config.ItemsEnabled && opponent == OpponentId.Player3)
+            {
+                yield return subtitle.Say(Lines.Get("items_intro", "이제부터는 도구도 쓸 수 있다. 판마다 하나씩 받는다."), 2.6f * pace);
             }
 
             yield return DecideTurnOrder();
@@ -148,6 +162,23 @@ namespace LastGamble.Game
             yield return table.MoveAntes(HandState.AnteAmount);
             UpdateCounts();
 
+            // 아이템 지급 (플레이어 3부터, 매 판 1개씩, 보유 한도 2개)
+            if (Match.LastGrants.Count > 0)
+            {
+                var gives = new List<IEnumerator>();
+                var text = new StringBuilder("아이템 · ");
+                foreach (ItemGrant grant in Match.LastGrants)
+                {
+                    gives.Add(table.GiveItem(grant.Seat, grant.Item, grant.Kept));
+                    text.Append(grant.Seat == Seat.Player ? "나: " : "상대: ").Append(grant.Item.ToKoreanName());
+                    text.Append(grant.Kept ? "   " : " (자리가 없어 버림)   ");
+                }
+
+                hud.ShowAction(text.ToString().TrimEnd());
+                yield return Tween.All(table, gives);
+                Step?.Invoke("ItemsGiven");
+            }
+
             hand.Advance(); // 배분 (선 → 후 → 선 → 후)
             var dealtPerSeat = new int[2];
             foreach (DealtCard dealt in hand.DealOrder)
@@ -185,17 +216,40 @@ namespace LastGamble.Game
         {
             BettingRound round = hand.CurrentRound;
             Seat actor = round.CurrentActor;
-            BetDecisionContext context = CreateContext(hand, round, actor);
-            if (actor == Seat.Opponent)
+            IBetDecider decider = actor == Seat.Player ? PlayerDecider : OpponentDecider;
+            BetAction? chosenAction = null;
+
+            // 아이템은 "내 베팅 차례에 행동하기 전에" 쓴다. 쓰고 나면 같은 차례에 다시 고른다.
+            for (int attempt = 0; attempt < 3 && !chosenAction.HasValue; attempt++)
             {
-                hud.ShowAction("상대가 생각 중…");
+                if (actor == Seat.Opponent)
+                {
+                    hud.ShowAction("상대가 생각 중…");
+                }
+
+                TurnChoice? choice = null;
+                yield return decider.Decide(CreateContext(hand, round, actor), c => choice = c);
+                if (!choice.HasValue)
+                {
+                    break;
+                }
+
+                if (!choice.Value.IsItem)
+                {
+                    chosenAction = choice.Value.Action;
+                }
+                else if (hand.CanUseItem(actor, choice.Value.Item))
+                {
+                    ItemUse use = hand.UseItem(actor, choice.Value.Item, _random);
+                    yield return PresentItemUse(hand, use);
+                }
+                else
+                {
+                    Debug.LogWarning("[MatchController] " + actor + "은(는) 지금 " + choice.Value.Item + "을(를) 쓸 수 없다.");
+                }
             }
 
-            BetAction? chosen = null;
-            IBetDecider decider = actor == Seat.Player ? PlayerDecider : OpponentDecider;
-            yield return decider.Decide(context, action => chosen = action);
-
-            BetAction decided = chosen ?? BetAction.CheckCall;
+            BetAction decided = chosenAction ?? BetAction.CheckCall;
             if (!round.IsLegal(decided))
             {
                 Debug.LogWarning("[MatchController] " + actor + "의 " + decided + "은(는) 지금 할 수 없어 체크/콜로 바꾼다.");
@@ -240,18 +294,75 @@ namespace LastGamble.Game
                 yield return table.AwardPot(result.Winner.Value);
             }
 
+            if (result.BacchusExtra > 0)
+            {
+                // 박카스: 패자가 판돈에 건 만큼 추가로 잃는다
+                Seat winner = result.Winner.Value;
+                hud.ShowAction("박카스 · " + (winner == Seat.Player ? "상대가" : "내가") + " 촛불 " + result.BacchusExtra + "개를 더 넘긴다");
+                yield return Wait(0.4f);
+                yield return table.TransferCandles(winner.Other(), winner, result.BacchusExtra);
+            }
+
             table.SyncWith(hand.Candles);
             UpdateCounts();
             yield return Wait(result.Reason == HandEndReason.Showdown ? 2.2f : 1.4f);
             yield return table.CollectCards();
             hud.ShowResult(string.Empty);
+            hud.ShowNote(string.Empty);
             Step?.Invoke("HandEnd");
+        }
+
+        private IEnumerator PresentItemUse(HandState hand, ItemUse use)
+        {
+            bool mine = use.Seat == Seat.Player;
+            string who = mine ? "나" : "상대";
+            ItemUsed?.Invoke(use);
+            Step?.Invoke("ItemUsed");
+            switch (use.Item)
+            {
+                case ItemType.Lighter:
+                    hud.ShowAction(who + ": 라이터 — 꺼진 촛불 하나를 다시 켰다");
+                    yield return table.UseItem(use.Seat, use.Item);
+                    yield return table.AddCandle(use.Seat);
+                    break;
+
+                case ItemType.Cigarette:
+                    if (mine)
+                    {
+                        hud.ShowAction("나: 담배 — 짧은 불빛에 상대의 카드 한 장이 비친다");
+                        yield return table.UseItem(use.Seat, use.Item);
+                        yield return table.PeekHoleCard(Seat.Opponent, use.PeekedIndex, 1.4f * pace);
+                        hud.AppendNote("엿본 상대 카드: " + use.PeekedCard.DisplayName);
+                    }
+                    else
+                    {
+                        hud.ShowAction("상대가 담배에 불을 붙인다… 내 카드 한 장을 봤다");
+                        yield return table.UseItem(use.Seat, use.Item);
+                        hud.AppendNote("상대가 내 카드 한 장을 알고 있다");
+                    }
+
+                    break;
+
+                default:
+                    hud.ShowAction(who + ": 박카스 — 이번 판은 촛불이 2배로 오간다");
+                    yield return table.UseItem(use.Seat, use.Item);
+                    if (hand.GetUsedItem(use.Seat.Other()) != ItemType.Bacchus)
+                    {
+                        hud.AppendNote("박카스: 지는 쪽이 건 만큼 더 잃는다");
+                    }
+
+                    break;
+            }
+
+            UpdateCounts();
+            yield return Wait(0.3f);
         }
 
         // ------------------------------------------------------------------ 도우미
 
         private BetDecisionContext CreateContext(HandState hand, BettingRound round, Seat actor)
         {
+            IReadOnlyList<ItemType> held = Match.Items != null ? new List<ItemType>(Match.Items.Get(actor)) : null;
             return new BetDecisionContext(
                 actor,
                 _opponent,
@@ -263,7 +374,12 @@ namespace LastGamble.Game
                 round.IsFacingRaise,
                 hand.Candles.Pot,
                 hand.Candles.Get(actor),
-                hand.Candles.Get(actor.Other()));
+                hand.Candles.Get(actor.Other()),
+                held,
+                hand.GetUsableItems(actor),
+                hand.GetUsedItem(actor).HasValue,
+                hand.GetPeekedCard(actor),
+                hand.BacchusActive);
         }
 
         private void UpdateCounts()

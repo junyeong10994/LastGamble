@@ -17,6 +17,24 @@ namespace LastGamble.UI
         [SerializeField] private Text candleText;
         [SerializeField] private Text actionText;
         [SerializeField] private Text resultText;
+        [SerializeField] private Text noteText;
+
+        /// <summary>판이 끝날 때까지 남겨 두는 메모 (엿본 카드, 박카스 등).</summary>
+        public void ShowNote(string text)
+        {
+            if (noteText != null)
+            {
+                noteText.text = text ?? string.Empty;
+            }
+        }
+
+        public void AppendNote(string line)
+        {
+            if (noteText != null)
+            {
+                noteText.text = string.IsNullOrEmpty(noteText.text) ? line : noteText.text + "\n" + line;
+            }
+        }
 
         public void SetVisible(bool visible)
         {
@@ -60,6 +78,7 @@ namespace LastGamble.UI
             candleText.text = string.Empty;
             actionText.text = string.Empty;
             resultText.text = string.Empty;
+            ShowNote(string.Empty);
         }
     }
 }

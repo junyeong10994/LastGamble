@@ -1,11 +1,10 @@
 using System;
 using System.Collections;
-using LastGamble.Core;
 using LastGamble.UI;
 
 namespace LastGamble.Game
 {
-    /// <summary>주인공: 베팅 버튼으로 결정한다.</summary>
+    /// <summary>주인공: 베팅·아이템 버튼으로 결정한다.</summary>
     public sealed class HumanBetDecider : IBetDecider
     {
         private readonly BettingUI _ui;
@@ -15,9 +14,9 @@ namespace LastGamble.Game
             _ui = ui ?? throw new ArgumentNullException(nameof(ui));
         }
 
-        public IEnumerator Decide(BetDecisionContext context, Action<BetAction> onDecided)
+        public IEnumerator Decide(BetDecisionContext context, Action<TurnChoice> onDecided)
         {
-            return _ui.WaitForChoice(context.LegalActions, context.FacingRaise, BuildPrompt(context), onDecided);
+            return _ui.WaitForChoice(context.LegalActions, context.FacingRaise, BuildPrompt(context), context.HeldItems, context.UsableItems, onDecided);
         }
 
         private static string BuildPrompt(BetDecisionContext context)

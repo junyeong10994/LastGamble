@@ -10,6 +10,7 @@ namespace LastGamble.Game
 {
     /// <summary>
     /// 상대 AI: 몬테카를로 추정 승률 + 성향 수치로 결정하고, 0.8~1.5초 생각하는 연출을 한다 (CLAUDE.md 5-1).
+    /// 아이템은 행동 직전에 5-3 기준으로 쓴다. 담배로 엿본 카드는 승률 계산에 확정 정보로 반영한다.
     /// 결정 정보(BetDecisionContext)에는 주인공의 비공개 카드가 없으므로 반칙할 수 없다.
     /// </summary>
     public sealed class AIBetDecider : IBetDecider
@@ -26,16 +27,13 @@ namespace LastGamble.Game
             _overridePersonality = overridePersonality;
         }
 
-        /// <summary>마지막 결정 (디버그 표시·테스트용).</summary>
-        public AIDecision LastDecision { get; private set; }
-
-        /// <summary>결정할 때마다 (밸런스 기록용).</summary>
+        /// <summary>베팅을 결정할 때마다 (밸런스 기록용).</summary>
         public event Action<BetDecisionContext, AIDecision> Decided;
 
-        /// <summary>담배로 엿본 주인공 카드 (P1 아이템). 없으면 null.</summary>
-        public Card PeekedCard { get; set; }
+        /// <summary>아이템을 쓰기로 했을 때 (상황, 아이템, 그때의 승률).</summary>
+        public event Action<BetDecisionContext, ItemType, double> ItemChosen;
 
-        public IEnumerator Decide(BetDecisionContext context, Action<BetAction> onDecided)
+        public IEnumerator Decide(BetDecisionContext context, Action<TurnChoice> onDecided)
         {
             AIProfile profile = Find(context.Opponent);
             AIPersonality personality = _overridePersonality ?? (profile != null ? profile.Personality : AIPersonality.Default(context.Opponent));
@@ -44,18 +42,35 @@ namespace LastGamble.Game
             float maxThink = profile != null ? profile.MaxThinkSeconds : 1.5f;
 
             float started = Time.time;
-            AIDecision decision = AIBrain.Decide(context.HoleCards, context.Community, PeekedCard, context.FacingRaise, context.LegalActions, personality, _random, iterations);
-            LastDecision = decision;
-            Decided?.Invoke(context, decision);
+            double equity = HandStrengthEstimator.Estimate(context.HoleCards, context.Community, context.PeekedCard, _random, iterations);
+
+            TurnChoice choice;
+            ItemType? item = context.ItemUsedThisHand ? null : AIBrain.ChooseItem(context.UsableItems, context.MyCandles, equity, personality, _random);
+            if (item.HasValue)
+            {
+                ItemChosen?.Invoke(context, item.Value, equity);
+                choice = TurnChoice.Use(item.Value);
+            }
+            else
+            {
+                AIDecision decision = AIBrain.Choose(equity, context.FacingRaise, context.LegalActions, personality, _random);
+                Decided?.Invoke(context, decision);
+                choice = TurnChoice.Bet(decision.Action);
+            }
 
             float think = minThink + (float)_random.NextDouble() * Mathf.Max(0f, maxThink - minThink);
+            if (context.ItemUsedThisHand)
+            {
+                think *= 0.5f; // 아이템을 쓴 직후에는 짧게
+            }
+
             float remaining = think - (Time.time - started);
             if (remaining > 0f)
             {
                 yield return new WaitForSeconds(remaining);
             }
 
-            onDecided(decision.Action);
+            onDecided(choice);
         }
 
         private AIProfile Find(OpponentId opponent)

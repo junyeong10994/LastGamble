@@ -77,9 +77,25 @@ namespace LastGamble.Tests
                 }
 
                 string key = controller.Opponent + "-" + step;
-                if (captureDir != null && (step == "Dealt" || step == "Showdown") && captured.Add(key))
+                if (captureDir != null && (step == "Dealt" || step == "Showdown" || step == "ItemsGiven") && captured.Add(key))
                 {
                     CaptureUtil.Capture(Camera.main, Path.Combine(captureDir, "flow-" + key + ".png"));
+                }
+            };
+
+            var itemUses = new Dictionary<ItemType, int> { [ItemType.Lighter] = 0, [ItemType.Cigarette] = 0, [ItemType.Bacchus] = 0 };
+            int player2ItemUses = 0;
+            controller.ItemUsed += use =>
+            {
+                itemUses[use.Item]++;
+                if (controller.Opponent == OpponentId.Player2)
+                {
+                    player2ItemUses++;
+                }
+
+                if (captureDir != null && captured.Add("item-" + use.Item))
+                {
+                    CaptureUtil.Capture(Camera.main, Path.Combine(captureDir, "flow-item-" + use.Item + ".png"));
                 }
             };
 
@@ -128,6 +144,8 @@ namespace LastGamble.Tests
             Assert.That(matches[matches.Count - 1].outcome, Is.EqualTo(MatchOutcome.PlayerWon));
             Assert.That(flow.Defeated, Is.EqualTo(GameFlowManager.Gauntlet));
             Assert.That(reaperHandsWithCommunity, Is.GreaterThan(0), "사신전 규칙을 확인할 판이 없었다");
+            Assert.That(player2ItemUses, Is.EqualTo(0), "플레이어 2전(튜토리얼)에는 아이템이 없어야 한다");
+            Assert.That(itemUses[ItemType.Lighter] + itemUses[ItemType.Cigarette] + itemUses[ItemType.Bacchus], Is.GreaterThan(0), "아이템이 한 번도 쓰이지 않았다");
 
             int losses = 0;
             foreach (var match in matches)
@@ -139,7 +157,9 @@ namespace LastGamble.Tests
             }
 
             Debug.Log("[Test] 연전 완료: 승부 " + matches.Count + "번(패배 " + losses + "), 판 " + hands + "개, 사신전 공용 카드 공개 판 " + reaperHandsWithCommunity
-                + ", 일반전 공개 뒤 베팅 판 " + normalHandsWithBetAfterCommunity + ", 실제 소요 " + (Time.realtimeSinceStartup - start).ToString("F1") + "초");
+                + ", 일반전 공개 뒤 베팅 판 " + normalHandsWithBetAfterCommunity
+                + ", 아이템 사용 라이터 " + itemUses[ItemType.Lighter] + " 담배 " + itemUses[ItemType.Cigarette] + " 박카스 " + itemUses[ItemType.Bacchus]
+                + ", 실제 소요 " + (Time.realtimeSinceStartup - start).ToString("F1") + "초");
         }
     }
 }

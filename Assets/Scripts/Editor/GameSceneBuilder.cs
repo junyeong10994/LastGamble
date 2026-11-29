@@ -301,6 +301,14 @@ namespace LastGamble.EditorTools
             Wire(layout, "playerCandles", playerCandles);
             Wire(layout, "opponentCandles", opponentCandles);
             SetFloat(layout, "candleSpacing", 0.042f);
+
+            // 아이템 자리: 주인공은 오른쪽 앞, 상대는 (주인공이 볼 때) 왼쪽 뒤 — 서로 볼 수 있다
+            WireArray(layout, "playerItems",
+                Empty("PlayerItem0", root, new Vector3(0.26f, y, -0.34f)).transform,
+                Empty("PlayerItem1", root, new Vector3(0.35f, y, -0.34f)).transform);
+            WireArray(layout, "opponentItems",
+                Empty("OpponentItem0", root, new Vector3(-0.26f, y, 0.34f)).transform,
+                Empty("OpponentItem1", root, new Vector3(-0.35f, y, 0.34f)).transform);
             refs.Layout = layout;
         }
 
@@ -349,6 +357,7 @@ namespace LastGamble.EditorTools
             // 행동 기록과 판정 결과는 상대 얼굴·테이블을 가리지 않도록 비어 있는 왼쪽 어둠에 둔다
             Wire(hud, "actionText", Label("Action", hudRect, string.Empty, 30, TextAnchor.UpperLeft, TextColor, new Vector2(0f, 0.5f), new Vector2(40f, 340f), new Vector2(620f, 44f)));
             Wire(hud, "resultText", Label("Result", hudRect, string.Empty, 30, TextAnchor.UpperLeft, AccentColor, new Vector2(0f, 0.5f), new Vector2(40f, 190f), new Vector2(620f, 200f)));
+            Wire(hud, "noteText", Label("Note", hudRect, string.Empty, 24, TextAnchor.UpperLeft, new Color(0.95f, 0.6f, 0.45f), new Vector2(0f, 0.5f), new Vector2(40f, -20f), new Vector2(620f, 120f)));
             refs.Hud = hud;
 
             // 베팅 버튼
@@ -367,6 +376,12 @@ namespace LastGamble.EditorTools
             Wire(betting, "raiseLabel", raiseLabel);
             Wire(betting, "foldLabel", foldLabel);
             Wire(betting, "promptText", prompt);
+
+            // 아이템 버튼 (오른쪽 아래, 최대 2개)
+            Button item0 = Button("Item0", bettingRoot, "아이템", new Vector2(1f, 0f), new Vector2(-36f, 120f), new Vector2(300f, 74f), out Text item0Label, 26);
+            Button item1 = Button("Item1", bettingRoot, "아이템", new Vector2(1f, 0f), new Vector2(-36f, 34f), new Vector2(300f, 74f), out Text item1Label, 26);
+            WireArray(betting, "itemButtons", item0, item1);
+            WireArray(betting, "itemLabels", item0Label, item1Label);
             refs.Betting = betting;
 
             // 화면 페이드 (항상 맨 위)
@@ -411,6 +426,7 @@ namespace LastGamble.EditorTools
             Wire(menu, "resumeButton", resume);
             Wire(menu, "titleButton", title);
             Wire(menu, "quitButton", quit);
+            dim.gameObject.SetActive(false);
         }
 
         internal static ChoicePanel BuildChoicePanel(Transform ui)
@@ -435,6 +451,7 @@ namespace LastGamble.EditorTools
             Wire(panel, "bodyText", body);
             WireArray(panel, "buttons", buttons);
             WireArray(panel, "labels", labels);
+            dim.gameObject.SetActive(false);
             return panel;
         }
 
@@ -455,6 +472,7 @@ namespace LastGamble.EditorTools
             Wire(tableView, "cardEdgeMaterial", art.CardEdge);
             Wire(tableView, "waxMaterial", art.Wax);
             Wire(tableView, "flameMaterial", art.Flame);
+            Wire(tableView, "litMaterial", art.Lit);
             Wire(tableView, "playerGlow", refs.PlayerGlow);
             Wire(tableView, "opponentGlow", refs.OpponentGlow);
             Wire(tableView, "potGlow", refs.PotGlow);
@@ -484,6 +502,7 @@ namespace LastGamble.EditorTools
             Wire(flow, "introText", LoadText(StoryDir + "/Intro.txt"));
             Wire(flow, "endingText", LoadText(StoryDir + "/Ending.txt"));
             WireArray(flow, "aiProfiles", BuildAIProfiles());
+            Wire(flow, "itemConfig", GetOrCreateAsset<ItemConfigAsset>("Assets/Data/ItemConfig.asset"));
             refs.Flow = flow;
         }
 
