@@ -17,6 +17,7 @@ namespace LastGamble.Game
         Intro,
         Match,
         Lobby,
+        Profiles,
         GameOver,
         Ending,
         Finished,
@@ -39,6 +40,9 @@ namespace LastGamble.Game
         [SerializeField] private SubtitleUI subtitle;
         [SerializeField] private ScreenFader fader;
         [SerializeField] private ChoicePanel choicePanel;
+        [SerializeField] private ProfileUI profileUI;
+        [Tooltip("캐릭터 소개 (Assets/Data/Characters)")]
+        [SerializeField] private CharacterProfile[] profiles;
         [SerializeField] private TextAsset introText;
         [SerializeField] private TextAsset endingText;
         [Tooltip("상대별 AI 성향 (Assets/Data/AI)")]
@@ -171,7 +175,28 @@ namespace LastGamble.Game
                 body += "\n사신전 규칙: 공용 카드는 두 번째 베팅이 끝난 뒤에 공개된다.";
             }
 
-            yield return choicePanel.Show("살아남았다", body, new[] { "다음 승부" }, null, _auto ? 1.5f : -1f);
+            bool viewedProfiles = false;
+            while (true)
+            {
+                int choice = 0;
+                yield return choicePanel.Show("살아남았다", body, new[] { "다음 승부", "캐릭터 소개" }, index => choice = index, _auto ? 1.5f : -1f);
+                if (_auto && Test != null && Test.ViewProfilesInLobby && !viewedProfiles)
+                {
+                    choice = 1;
+                }
+
+                if (choice != 1)
+                {
+                    break;
+                }
+
+                // 캐릭터 소개: 이긴 상대의 사연만 열린다
+                viewedProfiles = true;
+                State = GameFlowState.Profiles;
+                yield return profileUI.Show(profiles, profile => profile.IsUnlocked(_defeated, false), CharacterProfile.FromOpponent(defeated), "돌아가기", _auto ? 1.5f : -1f);
+                State = GameFlowState.Lobby;
+            }
+
             yield return fader.FadeTo(1f, 0.6f);
             matchController.PrepareTable(next);
             yield return fader.FadeTo(0f, 0.8f);
@@ -220,6 +245,8 @@ namespace LastGamble.Game
             subtitle.SetTextColor(new Color(0.9f, 0.86f, 0.8f));
             yield return subtitle.Say(story.Get("final", "그는 다시 걸어 나갔다."), 2.8f);
 
+            // 주인공의 사연은 엔딩 후에 열린다 (CLAUDE.md 2장)
+            yield return profileUI.Show(profiles, profile => true, CharacterId.Protagonist, "계속", _auto ? 1.5f : -1f);
             yield return choicePanel.Show("Last Gamble", "끝까지 함께해 주셔서 고맙습니다.", new[] { "타이틀로" }, null, _auto ? 1f : -1f);
             State = GameFlowState.Finished;
             Debug.Log("[GameFlow] 엔딩 완료");
@@ -251,6 +278,9 @@ namespace LastGamble.Game
 
             /// <summary>연전을 이 상대부터 시작한다.</summary>
             public OpponentId StartAt = OpponentId.Player2;
+
+            /// <summary>첫 로비에서 캐릭터 소개를 한 번 열어 본다.</summary>
+            public bool ViewProfilesInLobby;
         }
     }
 }

@@ -31,7 +31,7 @@ namespace LastGamble.Tests
         [Timeout(900000)]
         public IEnumerator AutoPlay_FullGauntlet_ReachesEnding()
         {
-            GameFlowManager.Test = new GameFlowManager.TestOptions { AutoPlay = true, Seed = 20261129, Pace = 0.4f };
+            GameFlowManager.Test = new GameFlowManager.TestOptions { AutoPlay = true, Seed = 20261129, Pace = 0.4f, ViewProfilesInLobby = true };
             Time.timeScale = TimeScale;
             SceneManager.LoadScene("Game");
             yield return null;
@@ -112,6 +112,7 @@ namespace LastGamble.Tests
             float start = Time.realtimeSinceStartup;
             GameFlowState lastState = flow.State;
             float stateEnteredAt = Time.time;
+            bool sawProfiles = false;
             while (!flow.IsFinished)
             {
                 Assert.That(Time.realtimeSinceStartup - start, Is.LessThan(TimeoutSeconds), "연전이 제한 시간 안에 끝나지 않았다");
@@ -121,7 +122,12 @@ namespace LastGamble.Tests
                     stateEnteredAt = Time.time;
                 }
 
-                bool panelState = lastState == GameFlowState.Lobby || lastState == GameFlowState.GameOver || lastState == GameFlowState.Ending;
+                if (lastState == GameFlowState.Profiles)
+                {
+                    sawProfiles = true;
+                }
+
+                bool panelState = lastState == GameFlowState.Lobby || lastState == GameFlowState.GameOver || lastState == GameFlowState.Ending || lastState == GameFlowState.Profiles;
                 if (captureDir != null && panelState && Time.time - stateEnteredAt > 1.2f && captured.Add("state-" + lastState))
                 {
                     CaptureUtil.Capture(Camera.main, Path.Combine(captureDir, "flow-" + lastState + ".png"));
@@ -145,6 +151,7 @@ namespace LastGamble.Tests
             Assert.That(flow.Defeated, Is.EqualTo(GameFlowManager.Gauntlet));
             Assert.That(reaperHandsWithCommunity, Is.GreaterThan(0), "사신전 규칙을 확인할 판이 없었다");
             Assert.That(player2ItemUses, Is.EqualTo(0), "플레이어 2전(튜토리얼)에는 아이템이 없어야 한다");
+            Assert.That(sawProfiles, Is.True, "로비에서 캐릭터 소개를 열지 못했다");
             Assert.That(itemUses[ItemType.Lighter] + itemUses[ItemType.Cigarette] + itemUses[ItemType.Bacchus], Is.GreaterThan(0), "아이템이 한 번도 쓰이지 않았다");
 
             int losses = 0;

@@ -408,9 +408,72 @@ namespace LastGamble.EditorTools
 
             // 로비·게임오버·엔딩 안내 패널 (엔딩의 흰 화면 위에도 보이도록 페이드보다 위)
             refs.Choice = BuildChoicePanel(ui);
+            refs.Profiles = BuildProfileUI(ui);
 
             // ESC 일시정지 메뉴 (맨 위)
             BuildPauseMenu(ui);
+        }
+
+        private static ProfileUI BuildProfileUI(Transform ui)
+        {
+            RectTransform host = Stretch("ProfileUI", ui);
+            var profileUI = host.gameObject.AddComponent<ProfileUI>();
+            Image dim = StretchPanel("Root", host, new Color(0.02f, 0.015f, 0.015f, 0.92f));
+            Label("Title", dim.transform, "캐릭터 소개", 44, TextAnchor.MiddleCenter, AccentColor, new Vector2(0.5f, 0.5f), new Vector2(0f, 420f), new Vector2(1000f, 70f));
+            var buttons = new Object[5];
+            var labels = new Object[5];
+            for (int i = 0; i < 5; i++)
+            {
+                buttons[i] = Button("Entry" + i, dim.transform, "???", new Vector2(0.5f, 0.5f), new Vector2(-600f, 230f - i * 100f), new Vector2(380f, 80f), out Text label, 28);
+                labels[i] = label;
+            }
+
+            Text name = Label("Name", dim.transform, string.Empty, 38, TextAnchor.UpperLeft, AccentColor, new Vector2(0.5f, 0.5f), new Vector2(170f, 250f), new Vector2(1000f, 60f));
+            Text story = Label("Story", dim.transform, string.Empty, 30, TextAnchor.UpperLeft, TextColor, new Vector2(0.5f, 0.5f), new Vector2(170f, 20f), new Vector2(1000f, 380f));
+            story.lineSpacing = 1.25f;
+            Button close = Button("Close", dim.transform, "돌아가기", new Vector2(0.5f, 0.5f), new Vector2(0f, -400f), new Vector2(320f, 76f), out Text closeLabel, 30);
+            Wire(profileUI, "root", dim.gameObject);
+            WireArray(profileUI, "entryButtons", buttons);
+            WireArray(profileUI, "entryLabels", labels);
+            Wire(profileUI, "nameText", name);
+            Wire(profileUI, "storyText", story);
+            Wire(profileUI, "closeButton", close);
+            Wire(profileUI, "closeLabel", closeLabel);
+            dim.gameObject.SetActive(false);
+            return profileUI;
+        }
+
+        /// <summary>캐릭터 소개 에셋 (CLAUDE.md 3장 초안). 이미 있으면 사용자가 고친 문구를 그대로 둔다.</summary>
+        private static Object[] BuildProfiles()
+        {
+            const string directory = "Assets/Data/Characters";
+            EnsureFolder(directory);
+            var drafts = new[]
+            {
+                (CharacterId.Protagonist, "주인공", 33, "회사원", "지인이 \"나도 이걸로 돈 많이 벌었다\"며 권한 도박에 손을 댔다. 점점 빠져들어 가족의 돈과 지인의 돈까지 끌어다 썼고, 결국 모든 것을 잃었다.", ProfileUnlock.AfterEnding),
+                (CharacterId.Player2, "플레이어 2", 47, "가정주부", "생활이 힘들던 중, 지인이 큰돈을 벌었다는 소식에 비결을 묻다가 도박에 빠졌다. 생활비와 여러 대출까지 끌어다 썼고, 남편에게 이혼을 당한 뒤에도 도박을 멈추지 못해 모든 것을 잃었다.", ProfileUnlock.DefeatInMatch),
+                (CharacterId.Player3, "플레이어 3", 28, "건달", "주변 건달들과 여러 사람에게 큰 빚을 지고, 사기로 얻은 돈까지 도박에 쏟아부었다가 모두 잃었다.", ProfileUnlock.DefeatInMatch),
+                (CharacterId.Player4, "플레이어 4", 62, "사업가", "도박으로 빚이 쌓이는 와중에도 도박에 빠져 사업을 소홀히 했고, 결국 사업까지 무너졌다.", ProfileUnlock.DefeatInMatch),
+                (CharacterId.Reaper, "사신", 0, string.Empty, "삶과 죽음 사이에서 게임을 관리하는 존재.", ProfileUnlock.DefeatInMatch),
+            };
+
+            var profiles = new Object[drafts.Length];
+            for (int i = 0; i < drafts.Length; i++)
+            {
+                var draft = drafts[i];
+                string path = directory + "/Profile_" + draft.Item1 + ".asset";
+                var profile = AssetDatabase.LoadAssetAtPath<CharacterProfile>(path);
+                if (profile == null)
+                {
+                    profile = ScriptableObject.CreateInstance<CharacterProfile>();
+                    profile.Initialize(draft.Item1, draft.Item2, draft.Item3, draft.Item4, draft.Item5, draft.Item6);
+                    AssetDatabase.CreateAsset(profile, path);
+                }
+
+                profiles[i] = profile;
+            }
+
+            return profiles;
         }
 
         private static void BuildPauseMenu(Transform ui)
@@ -499,6 +562,8 @@ namespace LastGamble.EditorTools
             Wire(flow, "subtitle", refs.Subtitle);
             Wire(flow, "fader", refs.Fader);
             Wire(flow, "choicePanel", refs.Choice);
+            Wire(flow, "profileUI", refs.Profiles);
+            WireArray(flow, "profiles", BuildProfiles());
             Wire(flow, "introText", LoadText(StoryDir + "/Intro.txt"));
             Wire(flow, "endingText", LoadText(StoryDir + "/Ending.txt"));
             WireArray(flow, "aiProfiles", BuildAIProfiles());
@@ -561,6 +626,7 @@ namespace LastGamble.EditorTools
             public BettingUI Betting;
             public ScreenFader Fader;
             public ChoicePanel Choice;
+            public ProfileUI Profiles;
             public TableView Table;
             public MatchController Match;
             public GameFlowManager Flow;
