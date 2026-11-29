@@ -139,9 +139,45 @@ namespace LastGamble.Game
         }
     }
 
+    /// <summary>아이템 칸이 꽉 찼을 때 새로 받은 아이템을 어떻게 할지 고르는 데 쓰는 정보.</summary>
+    public sealed class ItemSwapContext
+    {
+        public ItemSwapContext(Seat seat, OpponentId opponent, IReadOnlyList<ItemType> held, ItemType incoming, IReadOnlyList<ItemType> options, int ownedCandles, int startingCandles)
+        {
+            Seat = seat;
+            Opponent = opponent;
+            Held = held;
+            Incoming = incoming;
+            Options = options;
+            OwnedCandles = ownedCandles;
+            StartingCandles = startingCandles;
+        }
+
+        public Seat Seat { get; }
+
+        public OpponentId Opponent { get; }
+
+        /// <summary>가지고 있는 아이템 (칸이 꽉 찬 상태).</summary>
+        public IReadOnlyList<ItemType> Held { get; }
+
+        /// <summary>새로 받은 아이템.</summary>
+        public ItemType Incoming { get; }
+
+        /// <summary>바꿀 수 있는 가진 아이템 종류 (새 아이템과 같은 종류는 빠진다).</summary>
+        public IReadOnlyList<ItemType> Options { get; }
+
+        /// <summary>목숨 (판돈에 건 것 포함).</summary>
+        public int OwnedCandles { get; }
+
+        public int StartingCandles { get; }
+    }
+
     /// <summary>베팅 결정 주체 (사람: 버튼, AI: 계산).</summary>
     public interface IBetDecider
     {
         IEnumerator Decide(BetDecisionContext context, Action<TurnChoice> onDecided);
+
+        /// <summary>칸이 꽉 찼을 때: 버릴 가진 아이템을 고르거나(바꾸기), null(받지 않기).</summary>
+        IEnumerator ChooseSwap(ItemSwapContext context, Action<ItemType?> onChosen);
     }
 }

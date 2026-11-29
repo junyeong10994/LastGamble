@@ -40,6 +40,8 @@ namespace LastGamble.Game
 
         [SerializeField] private MatchController matchController;
         [SerializeField] private BettingUI betting;
+        [Tooltip("아이템 칸이 꽉 찼을 때 바꾸기/받지 않기 버튼")]
+        [SerializeField] private ItemSwapUI itemSwap;
         [SerializeField] private HUD hud;
         [SerializeField] private SubtitleUI subtitle;
         [SerializeField] private ScreenFader fader;
@@ -105,7 +107,7 @@ namespace LastGamble.Game
 
             matchController.PlayerDecider = _auto
                 ? new AIBetDecider(null, random, new AIPersonality(0.35, 0.6, 0.1))
-                : (IBetDecider)new HumanBetDecider(betting);
+                : (IBetDecider)new HumanBetDecider(betting, itemSwap);
             var opponentAI = new AIBetDecider(aiProfiles, random);
             if (logAIDecisions)
             {

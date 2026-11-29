@@ -50,7 +50,7 @@ namespace LastGamble.UI
             Hide();
         }
 
-        public void Show(IReadOnlyList<BetAction> legal, bool facingRaise, string prompt, IReadOnlyList<ItemType> heldItems = null, IReadOnlyList<ItemType> usableItems = null)
+        public void Show(IReadOnlyList<BetAction> legal, bool facingRaise, string prompt, IReadOnlyList<ItemType> heldItems = null, IReadOnlyList<ItemType> usableItems = null, bool itemUsedThisHand = false)
         {
             panel.SetActive(true);
             checkCallLabel.text = facingRaise ? "콜 (+1)" : "체크";
@@ -94,8 +94,15 @@ namespace LastGamble.UI
                 ItemType item = kinds[i];
                 _itemForButton[i] = item;
                 string count = counts[i] > 1 ? " ×" + counts[i] : string.Empty;
-                itemLabels[i].text = item.ToKoreanName() + count + "\n<size=17>" + item.Describe() + "</size>";
-                SetButton(itemButtons[i], itemLabels[i], usableItems != null && ContainsItem(usableItems, item));
+                bool usable = usableItems != null && ContainsItem(usableItems, item);
+                string description = item.Describe();
+                if (!usable && item == ItemType.Lighter && !itemUsedThisHand)
+                {
+                    description = "촛불이 가득 차 있어 쓸 수 없다"; // 목숨이 처음 개수만큼 있을 때
+                }
+
+                itemLabels[i].text = item.ToKoreanName() + count + "\n<size=17>" + description + "</size>";
+                SetButton(itemButtons[i], itemLabels[i], usable);
             }
         }
 
@@ -144,11 +151,12 @@ namespace LastGamble.UI
             string prompt,
             IReadOnlyList<ItemType> heldItems,
             IReadOnlyList<ItemType> usableItems,
-            Action<TurnChoice> onChosen)
+            Action<TurnChoice> onChosen,
+            bool itemUsedThisHand = false)
         {
             _chosen = null;
             _listening = true;
-            Show(legal, facingRaise, prompt, heldItems, usableItems);
+            Show(legal, facingRaise, prompt, heldItems, usableItems, itemUsedThisHand);
             while (!_chosen.HasValue)
             {
                 yield return null;

@@ -350,6 +350,26 @@ namespace LastGamble.EditorTools
             WireArray(betting, "itemLabels", item0Label, item1Label, item2Label);
             refs.Betting = betting;
 
+            // 아이템 칸이 꽉 찼을 때: 바꾸기 / 받지 않기 (테이블을 가리지 않게 화면 아래)
+            RectTransform swapRoot = Stretch("ItemSwap", ui);
+            var swap = swapRoot.gameObject.AddComponent<ItemSwapUI>();
+            RectTransform swapPanel = Rect("Panel", swapRoot, new Vector2(0.5f, 0f), new Vector2(0f, 24f), new Vector2(900f, 150f));
+            Text swapPrompt = Label("Prompt", swapPanel, string.Empty, 26, TextAnchor.MiddleCenter, AccentColor, new Vector2(0.5f, 1f), new Vector2(0f, -14f), new Vector2(1200f, 36f));
+            var swapButtons = new Object[3];
+            var swapLabels = new Object[3];
+            for (int i = 0; i < 3; i++)
+            {
+                swapButtons[i] = Button("Choice" + i, swapPanel, "선택", new Vector2(0.5f, 0f), new Vector2((i - 1) * 290f, 10f), new Vector2(270f, 72f), out Text swapLabel, 26);
+                swapLabels[i] = swapLabel;
+            }
+
+            Wire(swap, "panel", swapPanel.gameObject);
+            Wire(swap, "promptText", swapPrompt);
+            WireArray(swap, "buttons", swapButtons);
+            WireArray(swap, "labels", swapLabels);
+            swapPanel.gameObject.SetActive(false);
+            refs.ItemSwap = swap;
+
             // 화면 페이드 (항상 맨 위)
             Image fadeImage = StretchPanel("Fader", ui, Color.black);
             var fadeGroup = fadeImage.gameObject.AddComponent<CanvasGroup>();
@@ -506,6 +526,7 @@ namespace LastGamble.EditorTools
             var flow = systems.AddComponent<GameFlowManager>();
             Wire(flow, "matchController", match);
             Wire(flow, "betting", refs.Betting);
+            Wire(flow, "itemSwap", refs.ItemSwap);
             Wire(flow, "hud", refs.Hud);
             Wire(flow, "subtitle", refs.Subtitle);
             Wire(flow, "fader", refs.Fader);
@@ -577,6 +598,7 @@ namespace LastGamble.EditorTools
             public HUD Hud;
             public SubtitleUI Subtitle;
             public BettingUI Betting;
+            public ItemSwapUI ItemSwap;
             public ScreenFader Fader;
             public ChoicePanel Choice;
             public SettingsPanel Settings;

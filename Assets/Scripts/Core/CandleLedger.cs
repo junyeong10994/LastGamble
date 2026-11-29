@@ -42,7 +42,7 @@ namespace LastGamble.Core
             return _stacks[(int)seat];
         }
 
-        /// <summary>승부 시작 시 촛불 수.</summary>
+        /// <summary>승부 시작 시 촛불 수 (라이터의 상한).</summary>
         public int GetStarting(Seat seat)
         {
             return _starting[(int)seat];
@@ -60,9 +60,23 @@ namespace LastGamble.Core
             return Get(seat) + GetCommitted(seat);
         }
 
-        /// <summary>라이터: 이 자리 앞에 새 촛불 하나를 켠다 (상한 없음).</summary>
+        /// <summary>
+        /// 라이터를 쓸 수 있는지: 가진 촛불(판돈에 건 것 포함 = 목숨)이 승부 시작 수보다 적을 때만.
+        /// 촛불이 목숨이므로 처음 개수보다 늘어나지는 않는다 (플레이테스트 후 결정).
+        /// </summary>
+        public bool CanAddCandle(Seat seat)
+        {
+            return GetOwned(seat) < GetStarting(seat);
+        }
+
+        /// <summary>라이터: 이 자리 앞에 새 촛불 하나를 켠다 (승부 시작 수까지).</summary>
         public void AddCandle(Seat seat)
         {
+            if (!CanAddCandle(seat))
+            {
+                throw new InvalidOperationException(seat + "의 촛불이 이미 처음 개수(" + GetStarting(seat) + ")만큼 있다.");
+            }
+
             _stacks[(int)seat]++;
         }
 

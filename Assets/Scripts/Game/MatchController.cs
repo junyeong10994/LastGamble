@@ -249,20 +249,34 @@ namespace LastGamble.Game
             yield return table.MoveAntes(HandState.AnteAmount);
             UpdateCounts();
 
-            // 아이템 지급 (플레이어 3부터, 매 판 1개씩, 보유 한도 없음 — 승부가 끝나면 사라진다)
+            // 아이템 지급 (플레이어 3부터, 매 판 1개씩, 칸 3개 — 꽉 차면 바꾸거나 받지 않는다. 승부가 끝나면 사라진다)
             if (Match.LastGrants.Count > 0)
             {
                 var gives = new List<IEnumerator>();
+                var full = new List<ItemGrant>();
                 var text = new StringBuilder("아이템 · ");
                 foreach (ItemGrant grant in Match.LastGrants)
                 {
-                    gives.Add(table.GiveItem(grant.Seat, grant.Item, grant.Kept));
                     text.Append(grant.Seat == Seat.Player ? "나: " : "상대: ").Append(grant.Item.ToKoreanName());
-                    text.Append(grant.Kept ? "   " : " (자리가 없어 버림)   ");
+                    if (grant.Kept)
+                    {
+                        gives.Add(table.GiveItem(grant.Seat, grant.Item, true));
+                        text.Append("   ");
+                    }
+                    else
+                    {
+                        full.Add(grant);
+                        text.Append(" (칸이 꽉 참)   ");
+                    }
                 }
 
                 hud.ShowAction(text.ToString().TrimEnd());
                 yield return Tween.All(table, gives);
+                foreach (ItemGrant grant in full)
+                {
+                    yield return ResolveFullInventory(grant);
+                }
+
                 Step?.Invoke("ItemsGiven");
             }
 
@@ -298,6 +312,50 @@ namespace LastGamble.Game
 
             yield return ResolveHand(hand);
         }
+
+        /// <summary>
+        /// 아이템 칸이 꽉 찬 채 새 아이템을 받았을 때 (플레이테스트 후 추가): 새 아이템이 자리 옆에 떠 있는 동안
+        /// 가진 것 하나와 바꿀지, 받지 않을지 고른다. 가진 것이 모두 새 아이템과 같은 종류면 묻지 않고 받지 않는다.
+        /// </summary>
+        private IEnumerator ResolveFullInventory(ItemGrant grant)
+        {
+            Seat seat = grant.Seat;
+            string who = seat == Seat.Player ? "나" : "상대";
+            ItemView pending = null;
+            yield return table.PresentPendingItem(seat, grant.Item, view => pending = view);
+
+            IReadOnlyList<ItemType> options = Match.Items.GetSwapOptions(seat, grant.Item);
+            ItemType? discard = null;
+            if (options.Count > 0)
+            {
+                if (seat == Seat.Opponent)
+                {
+                    hud.ShowAction("상대의 아이템 칸이 꽉 찼다… 무엇을 버릴지 고르는 중");
+                }
+
+                IBetDecider decider = seat == Seat.Player ? PlayerDecider : OpponentDecider;
+                var context = new ItemSwapContext(seat, _opponent, new List<ItemType>(Match.Items.Get(seat)), grant.Item, options,
+                    Match.Candles.GetOwned(seat), Match.Candles.GetStarting(seat));
+                yield return decider.ChooseSwap(context, choice => discard = choice);
+            }
+
+            if (discard.HasValue && Match.Items.Replace(seat, discard.Value, grant.Item))
+            {
+                hud.ShowAction(who + ": " + discard.Value.ToKoreanName() + "을(를) 버리고 " + grant.Item.ToKoreanName() + "을(를) 가졌다");
+                ItemSwapped?.Invoke(seat, discard.Value, grant.Item);
+                yield return table.SwapItem(seat, pending, discard.Value);
+            }
+            else
+            {
+                hud.ShowAction(who + ": " + grant.Item.ToKoreanName() + "은(는) 받지 않았다 (칸이 꽉 찼다)");
+                yield return table.DiscardPendingItem(pending);
+            }
+
+            yield return Wait(0.3f);
+        }
+
+        /// <summary>칸이 꽉 차서 아이템을 바꿨을 때 (자리, 버린 것, 받은 것). 테스트·기록용.</summary>
+        public event Action<Seat, ItemType, ItemType> ItemSwapped;
 
         private IEnumerator BettingTurn(HandState hand)
         {

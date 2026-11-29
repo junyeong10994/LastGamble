@@ -73,6 +73,14 @@ namespace LastGamble.Game
             onDecided(choice);
         }
 
+        /// <summary>아이템 칸이 꽉 찼을 때 바꿀지 (AIBrain.ChooseSwap). 잠깐 생각하는 연출.</summary>
+        public IEnumerator ChooseSwap(ItemSwapContext context, Action<ItemType?> onChosen)
+        {
+            ItemType? discard = AIBrain.ChooseSwap(context.Held, context.Options, context.Incoming, context.OwnedCandles, context.StartingCandles);
+            yield return new WaitForSeconds(0.6f + (float)_random.NextDouble() * 0.6f);
+            onChosen(discard);
+        }
+
         private AIProfile Find(OpponentId opponent)
         {
             foreach (AIProfile profile in _profiles)

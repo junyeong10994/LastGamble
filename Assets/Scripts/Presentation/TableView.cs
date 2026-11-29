@@ -166,6 +166,58 @@ namespace LastGamble.Presentation
             Destroy(view.gameObject);
         }
 
+        /// <summary>칸이 꽉 찬 채 받은 아이템: 딜러 손에서 날아와 자리 옆 허공에 떠서 (바꿀지 고를 때까지) 기다린다.</summary>
+        public IEnumerator PresentPendingItem(Seat seat, ItemType item, System.Action<ItemView> onCreated)
+        {
+            ItemView view = ItemView.Create(_objects, item, Tint);
+            view.transform.SetPositionAndRotation(layout.Deck.position, Quaternion.identity);
+            onCreated(view);
+            Sound(a => a.PlayCandle());
+            Vector3 hover = layout.GetItemPosition(seat, _items[(int)seat].Count) + Vector3.up * 0.07f;
+            yield return Tween.Move(view.transform, hover, Quaternion.Euler(0f, 25f, 0f), cardFlightTime, 0.08f);
+        }
+
+        /// <summary>바꾸기: 가진 discard 하나가 테이블 아래로 떨어지고, 떠 있던 새 아이템이 그 자리에 놓인다.</summary>
+        public IEnumerator SwapItem(Seat seat, ItemView incoming, ItemType discard)
+        {
+            List<ItemView> list = _items[(int)seat];
+            int index = list.FindIndex(v => v != null && v.Item == discard);
+            if (index >= 0)
+            {
+                ItemView old = list[index];
+                list[index] = incoming;
+                StartCoroutine(DropAndDestroy(old));
+            }
+            else
+            {
+                list.Add(incoming);
+            }
+
+            Sound(a => a.PlayCandle());
+            yield return AnimateItems(seat);
+        }
+
+        /// <summary>받지 않기: 떠 있던 새 아이템이 테이블 아래로 떨어져 사라진다.</summary>
+        public IEnumerator DiscardPendingItem(ItemView view)
+        {
+            yield return DropAndDestroy(view);
+        }
+
+        private IEnumerator DropAndDestroy(ItemView view)
+        {
+            if (view == null)
+            {
+                yield break;
+            }
+
+            Vector3 position = view.transform.position;
+            yield return Tween.Move(view.transform, position + Vector3.down * 0.3f, Quaternion.Euler(70f, 0f, 30f), 0.45f);
+            if (view != null)
+            {
+                Destroy(view.gameObject);
+            }
+        }
+
         /// <summary>아이템 사용: 들어 올리며 사라지고, 종류에 맞는 빛이 번쩍인다.</summary>
         public IEnumerator UseItem(Seat seat, ItemType item)
         {

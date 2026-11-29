@@ -119,6 +119,9 @@ namespace LastGamble.Tests
                 }
             };
 
+            int swaps = 0;
+            controller.ItemSwapped += (seat, discarded, taken) => swaps++;
+
             int hands = 0;
             controller.HandFinished += hand =>
             {
@@ -127,6 +130,12 @@ namespace LastGamble.Tests
                 Assert.That(ledger.Pot, Is.EqualTo(0), "판이 끝났는데 판돈이 남아 있다");
                 Assert.That(controller.Table.GetCandleCount(Seat.Player), Is.EqualTo(ledger.Get(Seat.Player)), "주인공 촛불 연출 불일치");
                 Assert.That(controller.Table.GetCandleCount(Seat.Opponent), Is.EqualTo(ledger.Get(Seat.Opponent)), "상대 촛불 연출 불일치");
+                if (controller.Match.Items != null)
+                {
+                    Assert.That(controller.Match.Items.Get(Seat.Player).Count, Is.LessThanOrEqualTo(3), "아이템 칸은 3개");
+                    Assert.That(controller.Table.GetItemCount(Seat.Player), Is.EqualTo(controller.Match.Items.Get(Seat.Player).Count), "주인공 아이템 연출 불일치");
+                    Assert.That(controller.Table.GetItemCount(Seat.Opponent), Is.EqualTo(controller.Match.Items.Get(Seat.Opponent).Count), "상대 아이템 연출 불일치");
+                }
             };
 
             float start = Time.realtimeSinceStartup;
@@ -194,6 +203,7 @@ namespace LastGamble.Tests
             Debug.Log("[Test] 연전 완료: 승부 " + matches.Count + "번(패배 " + losses + "), 판 " + hands + "개, 사신전 공용 카드 공개 판 " + reaperHandsWithCommunity
                 + ", 일반전 공개 뒤 베팅 판 " + normalHandsWithBetAfterCommunity
                 + ", 아이템 사용 라이터 " + itemUses[ItemType.Lighter] + " 담배 " + itemUses[ItemType.Cigarette] + " 박카스 " + itemUses[ItemType.Bacchus]
+                + ", 칸이 꽉 차 바꾼 횟수 " + swaps
                 + ", 실제 소요 " + (Time.realtimeSinceStartup - start).ToString("F1") + "초");
         }
     }

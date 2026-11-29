@@ -6,7 +6,7 @@ namespace LastGamble.Core
     /// <summary>아이템 3종 (CLAUDE.md 4-8): 정보(담배) / 생존(라이터) / 승부수(박카스).</summary>
     public enum ItemType
     {
-        /// <summary>라이터를 켜면 내 앞에 촛불 1개가 새로 생긴다 (촛불 +1, 상한 없음).</summary>
+        /// <summary>라이터를 켜면 내 앞에 촛불 1개가 새로 생긴다 (촛불 +1, 승부 시작 수보다 적을 때만).</summary>
         Lighter = 0,
 
         /// <summary>상대 카드 2장 중 무작위 1장을 나만 본다.</summary>
@@ -36,7 +36,7 @@ namespace LastGamble.Core
             switch (item)
             {
                 case ItemType.Lighter:
-                    return "불을 켜면 촛불 1개가 생긴다";
+                    return "불을 켜면 촛불 1개가 생긴다 (처음 개수까지)";
                 case ItemType.Cigarette:
                     return "상대 카드 1장을 몰래 본다";
                 default:
@@ -47,14 +47,14 @@ namespace LastGamble.Core
 
     /// <summary>
     /// 아이템 지급 확률과 보유 한도 (CLAUDE.md 4-8: 담배 40%, 박카스 30%, 라이터 30%).
-    /// 보유 한도는 플레이테스트 후 없앴다 (계속 모을 수 있고, 승부가 바뀌면 사라진다).
+    /// 보유 칸은 3개 (플레이테스트 후 2 → 3). 칸이 꽉 찼을 때 새로 받으면 가진 것과 바꾸거나 받지 않는다.
     /// </summary>
     public sealed class ItemConfig
     {
-        /// <summary>보유 한도 없음.</summary>
+        /// <summary>보유 한도 없음 (설정용).</summary>
         public const int Unlimited = 0;
 
-        public const int DefaultMaxHeld = Unlimited;
+        public const int DefaultMaxHeld = 3;
 
         /// <param name="maxHeld">보유 한도. 0이면 제한 없음.</param>
         public ItemConfig(double cigaretteWeight, double bacchusWeight, double lighterWeight, int maxHeld = DefaultMaxHeld)
@@ -99,7 +99,7 @@ namespace LastGamble.Core
         }
     }
 
-    /// <summary>판 시작 때 받은 아이템 (자리가 없으면 버려진다).</summary>
+    /// <summary>판 시작 때 받은 아이템. 칸이 꽉 차 있으면 Kept가 false이고, 가진 것과 바꿀지(ItemInventory.Replace) 받지 않을지 고른다.</summary>
     public readonly struct ItemGrant
     {
         public ItemGrant(Seat seat, ItemType item, bool kept)
@@ -113,7 +113,7 @@ namespace LastGamble.Core
 
         public ItemType Item { get; }
 
-        /// <summary>false면 보유 한도가 차서 버렸다 (한도가 없으면 항상 true).</summary>
+        /// <summary>false면 칸이 꽉 차 아직 넣지 못했다 (바꾸기 또는 받지 않기를 고른다).</summary>
         public bool Kept { get; }
     }
 
@@ -199,6 +199,43 @@ namespace LastGamble.Core
         public bool Remove(Seat seat, ItemType item)
         {
             return _held[(int)seat].Remove(item);
+        }
+
+        public bool IsFull(Seat seat)
+        {
+            return MaxHeld > 0 && _held[(int)seat].Count >= MaxHeld;
+        }
+
+        /// <summary>
+        /// 칸이 꽉 찼을 때 새 아이템과 바꿀 수 있는 가진 아이템 종류 (중복 없음, 라이터·담배·박카스 순).
+        /// 새 아이템과 같은 종류는 바꿔도 의미가 없으므로 뺀다. 비어 있으면 받지 않는 수밖에 없다.
+        /// </summary>
+        public IReadOnlyList<ItemType> GetSwapOptions(Seat seat, ItemType incoming)
+        {
+            var options = new List<ItemType>(3);
+            foreach (ItemType kind in new[] { ItemType.Lighter, ItemType.Cigarette, ItemType.Bacchus })
+            {
+                if (kind != incoming && Contains(seat, kind))
+                {
+                    options.Add(kind);
+                }
+            }
+
+            return options;
+        }
+
+        /// <summary>가진 discard 하나를 버리고 그 자리에 take를 넣는다. discard가 없으면 false.</summary>
+        public bool Replace(Seat seat, ItemType discard, ItemType take)
+        {
+            List<ItemType> held = _held[(int)seat];
+            int index = held.IndexOf(discard);
+            if (index < 0)
+            {
+                return false;
+            }
+
+            held[index] = take;
+            return true;
         }
     }
 }
