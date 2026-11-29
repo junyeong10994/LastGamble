@@ -97,13 +97,15 @@ namespace LastGamble.Tests
                 }
 
                 string key = controller.Opponent + "-" + step;
-                if (captureDir != null && (step == "Dealt" || step == "Showdown" || step == "ItemsGiven") && captured.Add(key))
+                bool interesting = step == "Dealt" || step == "Showdown" || step == "ItemsGiven" || step == "FireStart" || step == "Loaded"
+                    || step == "PlayerDown" || step == "OpponentDown";
+                if (captureDir != null && interesting && captured.Add(key))
                 {
                     CaptureUtil.Capture(Camera.main, Path.Combine(captureDir, "flow-" + key + ".png"));
                 }
             };
 
-            var itemUses = new Dictionary<ItemType, int> { [ItemType.Lighter] = 0, [ItemType.Cigarette] = 0, [ItemType.Bacchus] = 0 };
+            var itemUses = new Dictionary<ItemType, int> { [ItemType.Lighter] = 0, [ItemType.Cigarette] = 0, [ItemType.Stimulant] = 0 };
             int player2ItemUses = 0;
             controller.ItemUsed += use =>
             {
@@ -122,17 +124,41 @@ namespace LastGamble.Tests
             int swaps = 0;
             controller.ItemSwapped += (seat, discarded, taken) => swaps++;
 
+            // 발사 (총알 룰렛): 쏜 횟수, 넣은 총알, 맞혀서 끈 촛불
+            int shots = 0;
+            int loaded = 0;
+            int hits = 0;
+            int maxPulls = 0;
+            controller.ShotFired += shot =>
+            {
+                shots++;
+                loaded += shot.Loaded;
+                hits += shot.CandlesLost;
+                maxPulls = Mathf.Max(maxPulls, shot.Pulls.Count);
+                Assert.That(shot.Loaded, Is.InRange(1, 6), "장전은 1~6발");
+                Assert.That(shot.Pulls.Count, Is.InRange(1, 2), "한 판에 방아쇠는 최대 2번");
+            };
+
             int hands = 0;
             controller.HandFinished += hand =>
             {
                 hands++;
                 CandleLedger ledger = controller.Match.Candles;
-                Assert.That(ledger.Pot, Is.EqualTo(0), "판이 끝났는데 판돈이 남아 있다");
-                Assert.That(controller.Table.GetCandleCount(Seat.Player), Is.EqualTo(ledger.Get(Seat.Player)), "주인공 촛불 연출 불일치");
-                Assert.That(controller.Table.GetCandleCount(Seat.Opponent), Is.EqualTo(ledger.Get(Seat.Opponent)), "상대 촛불 연출 불일치");
+                BulletLedger bullets = controller.Match.Bullets;
+                Assert.That(bullets.Pot, Is.EqualTo(0), "판이 끝났는데 판돈이 남아 있다");
+                Assert.That(controller.Table.GetLitCandleCount(Seat.Player), Is.EqualTo(ledger.Get(Seat.Player)), "주인공 촛불 연출 불일치");
+                Assert.That(controller.Table.GetLitCandleCount(Seat.Opponent), Is.EqualTo(ledger.Get(Seat.Opponent)), "상대 촛불 연출 불일치");
+                Assert.That(controller.Table.GetCandleCount(Seat.Player), Is.EqualTo(ledger.GetStarting(Seat.Player)), "꺼진 촛불도 자리에 남는다");
+                if (!controller.Match.IsOver)
+                {
+                    Assert.That(controller.Table.GetBulletCount(Seat.Player), Is.EqualTo(bullets.Get(Seat.Player)), "주인공 총알 연출 불일치");
+                    Assert.That(controller.Table.GetBulletCount(Seat.Opponent), Is.EqualTo(bullets.Get(Seat.Opponent)), "상대 총알 연출 불일치");
+                }
+
+                Assert.That(controller.Table.PotBulletCount, Is.EqualTo(0), "판돈 자리에 총알이 남아 있다");
                 if (controller.Match.Items != null)
                 {
-                    Assert.That(controller.Match.Items.Get(Seat.Player).Count, Is.LessThanOrEqualTo(3), "아이템 칸은 3개");
+                    Assert.That(controller.Match.Items.Get(Seat.Player).Count, Is.LessThanOrEqualTo(2), "아이템 칸은 2개");
                     Assert.That(controller.Table.GetItemCount(Seat.Player), Is.EqualTo(controller.Match.Items.Get(Seat.Player).Count), "주인공 아이템 연출 불일치");
                     Assert.That(controller.Table.GetItemCount(Seat.Opponent), Is.EqualTo(controller.Match.Items.Get(Seat.Opponent).Count), "상대 아이템 연출 불일치");
                 }
@@ -184,12 +210,13 @@ namespace LastGamble.Tests
             Assert.That(matches[matches.Count - 1].outcome, Is.EqualTo(MatchOutcome.PlayerWon));
             Assert.That(flow.Defeated, Is.EqualTo(GameFlowManager.Gauntlet));
             Assert.That(reaperHandsWithCommunity, Is.GreaterThan(0), "사신전 규칙을 확인할 판이 없었다");
-            Assert.That(player2ItemUses, Is.EqualTo(0), "플레이어 2전(튜토리얼)에는 아이템이 없어야 한다");
             Assert.That(transitions, Is.EqualTo(3), "이길 때마다 로비 없이 다음 상대로 넘어가야 한다 (2→3→4→사신)");
             Assert.That(flowSteps, Is.EqualTo(new[] { "IntroAwake", "OpponentTaken", "OpponentTaken", "OpponentTaken", "EndingStill" }), "인트로·상대 퇴장·엔딩 연출 단계");
             Assert.That(SaveData.GetDefeated().Count, Is.EqualTo(4), "이긴 상대가 (테스트용 메모리) 기록에 남아야 한다");
             Assert.That(SaveData.EndingSeen, Is.True);
-            Assert.That(itemUses[ItemType.Lighter] + itemUses[ItemType.Cigarette] + itemUses[ItemType.Bacchus], Is.GreaterThan(0), "아이템이 한 번도 쓰이지 않았다");
+            Assert.That(itemUses[ItemType.Lighter] + itemUses[ItemType.Cigarette] + itemUses[ItemType.Stimulant], Is.GreaterThan(0), "아이템이 한 번도 쓰이지 않았다");
+            Assert.That(shots, Is.GreaterThan(0), "쇼다운 승자가 한 번도 쏘지 않았다");
+            Assert.That(hits, Is.GreaterThanOrEqualTo(4 + 4 + 4 + 5), "상대 촛불(4·4·4·5)은 총으로만 꺼진다");
 
             int losses = 0;
             foreach (var match in matches)
@@ -202,8 +229,9 @@ namespace LastGamble.Tests
 
             Debug.Log("[Test] 연전 완료: 승부 " + matches.Count + "번(패배 " + losses + "), 판 " + hands + "개, 사신전 공용 카드 공개 판 " + reaperHandsWithCommunity
                 + ", 일반전 공개 뒤 베팅 판 " + normalHandsWithBetAfterCommunity
-                + ", 아이템 사용 라이터 " + itemUses[ItemType.Lighter] + " 담배 " + itemUses[ItemType.Cigarette] + " 박카스 " + itemUses[ItemType.Bacchus]
-                + ", 칸이 꽉 차 바꾼 횟수 " + swaps
+                + ", 아이템 사용 라이터 " + itemUses[ItemType.Lighter] + " 담배 " + itemUses[ItemType.Cigarette] + " 각성제 " + itemUses[ItemType.Stimulant]
+                + " (첫 승부 " + player2ItemUses + "), 칸이 꽉 차 바꾼 횟수 " + swaps
+                + ", 발사 " + shots + "번 (평균 장전 " + (shots > 0 ? loaded / (float)shots : 0f).ToString("F1") + "발, 꺼진 촛불 " + hits + ", 방아쇠 최대 " + maxPulls + "번)"
                 + ", 실제 소요 " + (Time.realtimeSinceStartup - start).ToString("F1") + "초");
         }
     }

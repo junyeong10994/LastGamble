@@ -88,13 +88,36 @@ namespace LastGamble.Tests
                 Capture(directory, opponent + "-showdown");
             }
 
-            // 촛불이 많을 때 (5개씩 줄 짓기) 확인: 진행을 멈추고 촛불만 늘려 찍는다
+            // 총알이 많이 쌓였을 때 (6발씩 줄 짓기) 확인: 진행을 멈추고 총알만 늘려 찍는다
             flow.StopAllCoroutines();
             controller.StopAllCoroutines();
             controller.Table.StopAllCoroutines();
-            controller.Table.SetupCandles(13, 8);
+            controller.Table.SetupBullets(17, 9);
             yield return null;
-            Capture(directory, opponent + "-candles");
+            Capture(directory, opponent + "-bullets");
+
+            // 리볼버를 든 모습 (내가 쏠 때 / 상대가 쏠 때)
+            var revolver = controller.Table.Revolver;
+            TablePose(revolver, controller.Table.Layout.PlayerAim.position, controller.Table.Layout.OpponentHead.position, 1f);
+            for (int i = 0; i < 3; i++)
+            {
+                revolver.ShowRound(i);
+            }
+
+            yield return null;
+            Capture(directory, opponent + "-aim-player");
+            TablePose(revolver, controller.Table.Layout.OpponentAim.position, Camera.main.transform.position + new Vector3(0.2f, -0.05f, 0f), 1.6f);
+            yield return null;
+            Capture(directory, opponent + "-aim-opponent");
+            revolver.SnapToRest();
+            yield return null;
+            Capture(directory, opponent + "-revolver-rest");
+        }
+
+        private static void TablePose(LastGamble.Presentation.RevolverView revolver, Vector3 position, Vector3 target, float scale)
+        {
+            revolver.transform.SetPositionAndRotation(position, Quaternion.LookRotation(target - position, Vector3.up));
+            revolver.transform.localScale = Vector3.one * scale;
         }
 
         private static void Capture(string directory, string name)

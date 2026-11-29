@@ -7,8 +7,8 @@ using UnityEngine;
 namespace LastGamble.Presentation
 {
     /// <summary>
-    /// 테이블 위 카드와 촛불을 만들고 움직인다. 규칙 판단은 하지 않고, MatchController가 Core 결과대로 호출한다.
-    /// 촛불은 실물 토큰이라 자리 ↔ 판돈 사이로만 이동한다 (총합 보존, CandleLedger와 같은 구조).
+    /// 테이블 위 카드·촛불·총알·아이템·리볼버를 만들고 움직인다. 규칙 판단은 하지 않고, MatchController가 Core 결과대로 호출한다.
+    /// 총알 룰렛: 촛불(목숨)은 제자리에서 꺼지고 켜지기만 하고, 총알(판돈)이 자리 ↔ 판돈 사이를 오간다.
     /// </summary>
     public sealed class TableView : MonoBehaviour
     {
@@ -18,7 +18,7 @@ namespace LastGamble.Presentation
         [SerializeField] private Material cardEdgeMaterial;
         [SerializeField] private Material waxMaterial;
         [SerializeField] private Material flameMaterial;
-        [Tooltip("아이템 임시 모델에 색을 입힐 기본 머티리얼")]
+        [Tooltip("아이템·총알·리볼버 임시 모델에 색을 입힐 기본 머티리얼")]
         [SerializeField] private Material litMaterial;
         [Tooltip("촛불이 꺼질 때 나는 연기 (반투명 파티클 머티리얼)")]
         [SerializeField] private Material smokeMaterial;
@@ -32,7 +32,7 @@ namespace LastGamble.Presentation
         [SerializeField] private float glowPerCandle = 0.05f;
         [SerializeField] private float cardFlightTime = 0.5f;
         [SerializeField] private float flipTime = 0.42f;
-        [SerializeField] private float candleMoveTime = 0.62f;
+        [SerializeField] private float bulletMoveTime = 0.45f;
         [Tooltip("쇼다운 때 상대 카드를 주인공 쪽으로 끌어오는 거리 (m)")]
         [SerializeField] private float revealPull = 0.15f;
         [Tooltip("쇼다운 때 상대 카드의 먼 쪽을 들어 주인공 쪽으로 기울이는 각도 (숫자가 잘 보이게)")]
@@ -41,31 +41,57 @@ namespace LastGamble.Presentation
         private readonly Dictionary<int, Material> _faceMaterials = new Dictionary<int, Material>();
         private readonly List<CardView> _cards = new List<CardView>();
         private readonly CardView[,] _hole = new CardView[2, HandState.HoleCardCount];
-        private readonly List<CandleView>[] _rows = { new List<CandleView>(), new List<CandleView>() };
-        private readonly List<CandleView> _pot = new List<CandleView>();
+        private readonly List<CandleView>[] _candles = { new List<CandleView>(), new List<CandleView>() };
+        private readonly List<BulletView>[] _bullets = { new List<BulletView>(), new List<BulletView>() };
+        private readonly List<BulletView> _pot = new List<BulletView>();
         private readonly List<ItemView>[] _items = { new List<ItemView>(), new List<ItemView>() };
         private readonly Dictionary<Color, Material> _tinted = new Dictionary<Color, Material>();
         private Material _backMaterial;
         private Transform _objects;
         private Light _effectLight;
         private ParticleSystem _smoke;
+        private RevolverView _revolver;
         private float _atmosphere = 1f;
 
         public TableLayout Layout => layout;
 
-        public int GetCandleCount(Seat seat)
+        /// <summary>테이블 위 리볼버.</summary>
+        public RevolverView Revolver => _revolver;
+
+        /// <summary>켜져 있는 촛불 수 (테스트·확인용).</summary>
+        public int GetLitCandleCount(Seat seat)
         {
-            return _rows[(int)seat].Count;
+            int count = 0;
+            foreach (CandleView candle in _candles[(int)seat])
+            {
+                if (candle != null && candle.Lit)
+                {
+                    count++;
+                }
+            }
+
+            return count;
         }
 
-        public int PotCandleCount => _pot.Count;
+        /// <summary>놓여 있는 촛불 수 (꺼진 것 포함).</summary>
+        public int GetCandleCount(Seat seat)
+        {
+            return _candles[(int)seat].Count;
+        }
+
+        public int GetBulletCount(Seat seat)
+        {
+            return _bullets[(int)seat].Count;
+        }
+
+        public int PotBulletCount => _pot.Count;
 
         private void Awake()
         {
             _objects = new GameObject("TableObjects").transform;
             _objects.SetParent(transform, false);
 
-            // 아이템 사용 때 잠깐 번쩍이는 빛 (라이터 불꽃, 담뱃불, 박카스의 붉은 빛)
+            // 아이템·총구 불빛 등 잠깐 번쩍이는 빛
             var effect = new GameObject("EffectLight");
             effect.transform.SetParent(transform, false);
             _effectLight = effect.AddComponent<Light>();
@@ -75,6 +101,19 @@ namespace LastGamble.Presentation
             _effectLight.shadows = LightShadows.None;
 
             _smoke = CreateSmoke();
+
+            _revolver = RevolverView.Create(_objects, Tint, flameMaterial);
+            Transform rest = layout.RevolverRest;
+            if (rest != null)
+            {
+                _revolver.SetRest(rest.position, rest.rotation);
+            }
+            else
+            {
+                _revolver.SetRest(layout.Community.position + new Vector3(0.2f, 0.02f, 0.05f), Quaternion.Euler(0f, -90f, 90f));
+            }
+
+            _revolver.SnapToRest();
         }
 
         /// <summary>촛불이 꺼질 때 피어오르는 연기 (손으로 Emit만 한다).</summary>
@@ -218,7 +257,7 @@ namespace LastGamble.Presentation
             }
         }
 
-        /// <summary>아이템 사용: 들어 올리며 사라지고, 종류에 맞는 빛이 번쩍인다.</summary>
+        /// <summary>아이템 사용: 들어 올리며 사라지고, 종류에 맞는 빛이 번쩍인다 (각성제는 붉은 빛).</summary>
         public IEnumerator UseItem(Seat seat, ItemType item)
         {
             List<ItemView> list = _items[(int)seat];
@@ -232,9 +271,9 @@ namespace LastGamble.Presentation
 
             Sound(a => a.PlayItem(item));
             Color color = item == ItemType.Lighter ? new Color(1f, 0.75f, 0.35f) : item == ItemType.Cigarette ? new Color(1f, 0.45f, 0.15f) : new Color(1f, 0.12f, 0.08f);
-            float intensity = item == ItemType.Bacchus ? 2.2f : 1.4f;
-            Vector3 flashAt = item == ItemType.Bacchus ? layout.Community.position + Vector3.up * 0.4f : position + Vector3.up * 0.15f;
-            yield return Flash(flashAt, color, intensity, item == ItemType.Bacchus ? 1.1f : 0.7f);
+            float intensity = item == ItemType.Stimulant ? 2.4f : 1.4f;
+            Vector3 flashAt = item == ItemType.Stimulant ? layout.Community.position + Vector3.up * 0.4f : position + Vector3.up * 0.15f;
+            yield return Flash(flashAt, color, intensity, item == ItemType.Stimulant ? 1.1f : 0.7f);
             if (view != null)
             {
                 Destroy(view.gameObject);
@@ -482,189 +521,284 @@ namespace LastGamble.Presentation
             return material;
         }
 
-        // ------------------------------------------------------------------ 촛불
+        // ------------------------------------------------------------------ 촛불 (목숨)
 
-        /// <summary>승부 시작: 양쪽 줄에 촛불을 새로 놓는다.</summary>
+        /// <summary>승부 시작: 양쪽 줄에 촛불을 새로 놓는다 (모두 켜진 채).</summary>
         public void SetupCandles(int playerCount, int opponentCount)
         {
             DestroyCandles();
             for (int i = 0; i < playerCount; i++)
             {
-                _rows[(int)Seat.Player].Add(CandleView.Create(_objects, waxMaterial, flameMaterial));
+                _candles[(int)Seat.Player].Add(CandleView.Create(_objects, waxMaterial, flameMaterial));
             }
 
             for (int i = 0; i < opponentCount; i++)
             {
-                _rows[(int)Seat.Opponent].Add(CandleView.Create(_objects, waxMaterial, flameMaterial));
+                _candles[(int)Seat.Opponent].Add(CandleView.Create(_objects, waxMaterial, flameMaterial));
             }
 
             SnapCandles();
         }
 
-        /// <summary>이 자리의 촛불 count개를 판돈으로 옮긴다.</summary>
-        public IEnumerator MoveToPot(Seat seat, int count)
+        /// <summary>총에 맞았다: 켜져 있는 마지막 촛불이 꺼지고 연기가 피어오른다 (꺼진 촛불은 자리에 남는다).</summary>
+        public IEnumerator ExtinguishCandle(Seat seat)
         {
-            TakeFromRow(seat, count);
-            yield return AnimateCandles();
-        }
-
-        /// <summary>참가비: 양쪽이 동시에 amount개씩 판돈으로 옮긴다.</summary>
-        public IEnumerator MoveAntes(int amount)
-        {
-            TakeFromRow(Seat.Player, amount);
-            TakeFromRow(Seat.Opponent, amount);
-            yield return AnimateCandles();
-        }
-
-        private void TakeFromRow(Seat seat, int count)
-        {
-            List<CandleView> row = _rows[(int)seat];
-            for (int i = 0; i < count && row.Count > 0; i++)
+            List<CandleView> row = _candles[(int)seat];
+            for (int i = row.Count - 1; i >= 0; i--)
             {
-                CandleView candle = row[row.Count - 1];
-                row.RemoveAt(row.Count - 1);
-                candle.Origin = seat;
-                _pot.Add(candle);
-            }
-        }
-
-        /// <summary>
-        /// 판돈의 촛불 전부를 승자에게 옮긴다. 패자가 건 촛불은 불이 꺼지고 연기가 난 뒤 승자 쪽에서 다시 켜진다 (목숨을 빼앗기는 연출).
-        /// </summary>
-        public IEnumerator AwardPot(Seat winner)
-        {
-            var lost = new List<CandleView>();
-            foreach (CandleView candle in _pot)
-            {
-                if (candle.Origin.HasValue && candle.Origin.Value != winner)
+                if (row[i] != null && row[i].Lit)
                 {
-                    lost.Add(candle);
+                    row[i].Extinguish(_smoke);
+                    break;
                 }
             }
 
-            yield return ExtinguishAll(lost);
-            foreach (CandleView candle in _pot)
-            {
-                candle.Origin = null;
-            }
-
-            _rows[(int)winner].AddRange(_pot);
-            _pot.Clear();
-            yield return AnimateCandles();
-            RelightAll(lost);
+            Sound(a => a.PlayExtinguish());
+            DipLamp(0.25f);
+            UpdateGlow();
+            yield return new WaitForSeconds(0.75f);
         }
 
-        private IEnumerator ExtinguishAll(List<CandleView> candles)
+        /// <summary>라이터: 꺼진 촛불 하나에 다시 불이 붙는다.</summary>
+        public IEnumerator RelightCandle(Seat seat)
         {
-            if (candles.Count == 0)
+            List<CandleView> row = _candles[(int)seat];
+            CandleView target = row.Find(c => c != null && !c.Lit);
+            if (target == null)
             {
                 yield break;
             }
 
-            foreach (CandleView candle in candles)
-            {
-                candle.Extinguish(_smoke);
-            }
-
-            Sound(a => a.PlayExtinguish());
-            if (lamp != null)
-            {
-                lamp.Dip(0.2f);
-            }
-
-            yield return new WaitForSeconds(0.75f);
-        }
-
-        private void RelightAll(List<CandleView> candles)
-        {
-            foreach (CandleView candle in candles)
-            {
-                candle.Relight();
-            }
-
-            if (candles.Count > 0)
-            {
-                Sound(a => a.PlayRelight());
-            }
-        }
-
-        /// <summary>라이터: 새 촛불 하나가 불이 붙으며 자리 줄에 생긴다.</summary>
-        public IEnumerator AddCandle(Seat seat)
-        {
-            List<CandleView> row = _rows[(int)seat];
-            CandleView candle = CandleView.Create(_objects, waxMaterial, flameMaterial);
-            Vector3 target = layout.GetCandlePosition(seat, row.Count, row.Count + 1);
-            candle.transform.SetPositionAndRotation(target + Vector3.up * 0.15f, Quaternion.identity);
-            row.Add(candle);
+            target.Relight();
             Sound(a => a.PlayRelight());
-            StartCoroutine(Flash(target + Vector3.up * 0.12f, new Color(1f, 0.75f, 0.35f), 1.6f, 0.8f));
-            yield return AnimateCandles();
+            UpdateGlow();
+            yield return Flash(target.FlamePosition + Vector3.up * 0.05f, new Color(1f, 0.75f, 0.35f), 1.6f, 0.8f);
         }
 
-        /// <summary>박카스 추가 정산: 자리에서 자리로 촛불을 옮긴다.</summary>
-        public IEnumerator TransferCandles(Seat from, Seat to, int count)
+        /// <summary>장부와 켜진 개수를 맞춘다 (연출과 규칙이 어긋나지 않게 하는 안전장치).</summary>
+        public void SyncCandles(CandleLedger ledger)
         {
-            List<CandleView> source = _rows[(int)from];
-            var moved = new List<CandleView>();
-            for (int i = 0; i < count && source.Count > 0; i++)
+            bool changed = false;
+            foreach (Seat seat in new[] { Seat.Player, Seat.Opponent })
             {
-                moved.Add(source[source.Count - 1 - i]);
+                List<CandleView> row = _candles[(int)seat];
+                changed |= Resize(row, ledger.GetStarting(seat), () => CandleView.Create(_objects, waxMaterial, flameMaterial));
+                int lit = ledger.Get(seat);
+                for (int i = 0; i < row.Count; i++)
+                {
+                    bool shouldLight = i < lit;
+                    if (row[i].Lit != shouldLight)
+                    {
+                        row[i].SetLit(shouldLight);
+                        changed = true;
+                    }
+                }
             }
 
-            yield return ExtinguishAll(moved);
-            foreach (CandleView candle in moved)
-            {
-                source.Remove(candle);
-                _rows[(int)to].Add(candle);
-            }
-
-            yield return AnimateCandles();
-            RelightAll(moved);
-        }
-
-        /// <summary>무승부: 판돈을 반씩 나눈다.</summary>
-        public IEnumerator SplitPot()
-        {
-            for (int i = 0; i < _pot.Count; i++)
-            {
-                _pot[i].Origin = null;
-                _rows[i % 2 == 0 ? (int)Seat.Player : (int)Seat.Opponent].Add(_pot[i]);
-            }
-
-            _pot.Clear();
-            yield return AnimateCandles();
-        }
-
-        /// <summary>장부와 개수가 다르면 바로잡는다 (연출과 규칙이 어긋나지 않게 하는 안전장치).</summary>
-        public void SyncWith(CandleLedger ledger)
-        {
-            bool changed = Resize(_rows[(int)Seat.Player], ledger.Get(Seat.Player));
-            changed |= Resize(_rows[(int)Seat.Opponent], ledger.Get(Seat.Opponent));
-            changed |= Resize(_pot, ledger.Pot);
             if (changed)
             {
-                Debug.LogError("[TableView] 촛불 개수가 장부(CandleLedger)와 달라 바로잡았다. 연출 버그.");
+                Debug.LogError("[TableView] 촛불이 장부(CandleLedger)와 달라 바로잡았다. 연출 버그.");
                 SnapCandles();
             }
         }
 
         public void DestroyCandles()
         {
-            foreach (List<CandleView> row in _rows)
+            foreach (List<CandleView> row in _candles)
             {
                 DestroyAll(row);
             }
 
+            UpdateGlow();
+        }
+
+        private void SnapCandles()
+        {
+            foreach (Seat seat in new[] { Seat.Player, Seat.Opponent })
+            {
+                List<CandleView> row = _candles[(int)seat];
+                for (int i = 0; i < row.Count; i++)
+                {
+                    row[i].transform.SetPositionAndRotation(layout.GetCandlePosition(seat, i), Quaternion.identity);
+                }
+            }
+
+            UpdateGlow();
+        }
+
+        // ------------------------------------------------------------------ 총알 (판돈)
+
+        /// <summary>승부 시작: 양쪽 앞에 총알을 세워 둔다.</summary>
+        public void SetupBullets(int playerCount, int opponentCount)
+        {
+            DestroyBullets();
+            for (int i = 0; i < playerCount; i++)
+            {
+                _bullets[(int)Seat.Player].Add(BulletView.Create(_objects, Tint));
+            }
+
+            for (int i = 0; i < opponentCount; i++)
+            {
+                _bullets[(int)Seat.Opponent].Add(BulletView.Create(_objects, Tint));
+            }
+
+            SnapBullets();
+        }
+
+        /// <summary>베팅: 이 자리의 총알 count발이 판돈 자리로 눕혀 옮겨진다.</summary>
+        public IEnumerator BetBullets(Seat seat, int count)
+        {
+            List<BulletView> row = _bullets[(int)seat];
+            for (int i = 0; i < count && row.Count > 0; i++)
+            {
+                BulletView bullet = row[row.Count - 1];
+                row.RemoveAt(row.Count - 1);
+                bullet.Origin = seat;
+                _pot.Add(bullet);
+            }
+
+            Sound(a => a.PlayBulletClink());
+            yield return AnimateBullets();
+        }
+
+        /// <summary>판돈의 총알 전부를 이긴 쪽 앞으로 옮긴다.</summary>
+        public IEnumerator AwardPot(Seat winner)
+        {
+            foreach (BulletView bullet in _pot)
+            {
+                bullet.Origin = null;
+            }
+
+            _bullets[(int)winner].AddRange(_pot);
+            _pot.Clear();
+            Sound(a => a.PlayBulletClink());
+            yield return AnimateBullets();
+        }
+
+        /// <summary>무승부: 각자 건 총알을 돌려받는다.</summary>
+        public IEnumerator ReturnPot()
+        {
+            foreach (BulletView bullet in _pot)
+            {
+                Seat origin = bullet.Origin ?? Seat.Player;
+                bullet.Origin = null;
+                _bullets[(int)origin].Add(bullet);
+            }
+
+            _pot.Clear();
+            yield return AnimateBullets();
+        }
+
+        /// <summary>판 종료: 사신이 양쪽에 새 총알을 밀어 준다 (덱 자리에서 날아온다).</summary>
+        public IEnumerator GrantBullets(int playerCount, int opponentCount)
+        {
+            foreach (Seat seat in new[] { Seat.Player, Seat.Opponent })
+            {
+                int count = seat == Seat.Player ? playerCount : opponentCount;
+                for (int i = 0; i < count; i++)
+                {
+                    BulletView bullet = BulletView.Create(_objects, Tint);
+                    bullet.transform.SetPositionAndRotation(layout.Deck.position, BulletView.LyingRotation(0f));
+                    _bullets[(int)seat].Add(bullet);
+                }
+            }
+
+            Sound(a => a.PlayBulletClink());
+            yield return AnimateBullets();
+        }
+
+        /// <summary>장전: 쏘는 쪽 앞의 총알이 한 발씩 날아가 리볼버의 약실(chambers의 true 자리)에 들어간다.</summary>
+        public IEnumerator LoadRevolver(Seat shooter, IReadOnlyList<bool> chambers)
+        {
+            List<BulletView> row = _bullets[(int)shooter];
+            for (int chamber = 0; chamber < chambers.Count; chamber++)
+            {
+                if (!chambers[chamber])
+                {
+                    continue;
+                }
+
+                if (row.Count > 0)
+                {
+                    BulletView bullet = row[row.Count - 1];
+                    row.RemoveAt(row.Count - 1);
+                    Vector3 target = _revolver.GetChamberPosition(chamber);
+                    yield return Tween.Move(bullet.transform, target, _revolver.Drum.rotation * Quaternion.Euler(90f, 0f, 0f), 0.26f, 0.05f);
+                    Destroy(bullet.gameObject);
+                }
+
+                _revolver.ShowRound(chamber);
+                Sound(a => a.PlayBulletLoad());
+                yield return new WaitForSeconds(0.12f);
+            }
+        }
+
+        /// <summary>장부와 개수가 다르면 바로잡는다 (안전장치).</summary>
+        public void SyncBullets(BulletLedger ledger)
+        {
+            bool changed = Resize(_bullets[(int)Seat.Player], ledger.Get(Seat.Player), () => BulletView.Create(_objects, Tint));
+            changed |= Resize(_bullets[(int)Seat.Opponent], ledger.Get(Seat.Opponent), () => BulletView.Create(_objects, Tint));
+            changed |= Resize(_pot, ledger.Pot, () => BulletView.Create(_objects, Tint));
+            if (changed)
+            {
+                Debug.LogError("[TableView] 총알 개수가 장부(BulletLedger)와 달라 바로잡았다. 연출 버그.");
+                SnapBullets();
+            }
+        }
+
+        public void DestroyBullets()
+        {
+            DestroyAll(_bullets[0]);
+            DestroyAll(_bullets[1]);
             DestroyAll(_pot);
             UpdateGlow();
         }
 
-        private bool Resize(List<CandleView> list, int target)
+        private IEnumerator AnimateBullets()
+        {
+            var moves = new List<IEnumerator>();
+            ForEachBulletTarget((bullet, position, rotation) =>
+            {
+                if ((bullet.transform.position - position).sqrMagnitude > 0.000001f)
+                {
+                    moves.Add(Tween.Move(bullet.transform, position, rotation, bulletMoveTime, 0.04f));
+                }
+            });
+            UpdateGlow();
+            yield return Tween.All(this, moves);
+        }
+
+        private void SnapBullets()
+        {
+            ForEachBulletTarget((bullet, position, rotation) => bullet.transform.SetPositionAndRotation(position, rotation));
+            UpdateGlow();
+        }
+
+        private void ForEachBulletTarget(System.Action<BulletView, Vector3, Quaternion> action)
+        {
+            foreach (Seat seat in new[] { Seat.Player, Seat.Opponent })
+            {
+                List<BulletView> row = _bullets[(int)seat];
+                for (int i = 0; i < row.Count; i++)
+                {
+                    action(row[i], layout.GetBulletPosition(seat, i), Quaternion.identity);
+                }
+            }
+
+            for (int i = 0; i < _pot.Count; i++)
+            {
+                action(_pot[i], layout.GetPotPosition(i, _pot.Count), BulletView.LyingRotation(90f + (i * 37 % 11 - 5)));
+            }
+        }
+
+        // ------------------------------------------------------------------ 공통
+
+        private bool Resize<T>(List<T> list, int target, System.Func<T> create) where T : Component
         {
             bool changed = false;
             while (list.Count < target)
             {
-                list.Add(CandleView.Create(_objects, waxMaterial, flameMaterial));
+                list.Add(create());
                 changed = true;
             }
 
@@ -678,73 +812,22 @@ namespace LastGamble.Presentation
             return changed;
         }
 
-        private IEnumerator AnimateCandles()
-        {
-            var moves = new List<IEnumerator>();
-            ForEachCandleTarget((candle, position) =>
-            {
-                if ((candle.transform.position - position).sqrMagnitude > 0.000001f)
-                {
-                    moves.Add(Tween.Move(candle.transform, position, Quaternion.identity, candleMoveTime, 0.05f));
-                }
-            });
-            UpdateGlow();
-            if (moves.Count > 0)
-            {
-                Sound(a => a.PlayCandle());
-            }
-
-            yield return Tween.All(this, moves);
-        }
-
-        private void SnapCandles()
-        {
-            ForEachCandleTarget((candle, position) => candle.transform.SetPositionAndRotation(position, Quaternion.identity));
-            UpdateGlow();
-        }
-
-        private void ForEachCandleTarget(System.Action<CandleView, Vector3> action)
-        {
-            foreach (Seat seat in new[] { Seat.Player, Seat.Opponent })
-            {
-                List<CandleView> row = _rows[(int)seat];
-                for (int i = 0; i < row.Count; i++)
-                {
-                    action(row[i], layout.GetCandlePosition(seat, i, row.Count));
-                }
-            }
-
-            for (int i = 0; i < _pot.Count; i++)
-            {
-                action(_pot[i], layout.GetPotPosition(i, _pot.Count));
-            }
-        }
-
-        /// <summary>촛불이 적을수록 그 자리 주변이 어두워진다. 주인공 촛불이 적으면 테이블 조명도 어두워진다 (CLAUDE.md 6-2).</summary>
+        /// <summary>켜진 촛불이 적을수록 그 자리 주변이 어두워진다. 주인공 촛불이 적으면 테이블 조명도 어두워진다 (CLAUDE.md 6-2).</summary>
         private void UpdateGlow()
         {
-            SetGlow(playerGlow, _rows[(int)Seat.Player].Count);
-            SetGlow(opponentGlow, _rows[(int)Seat.Opponent].Count);
-            SetGlow(potGlow, _pot.Count);
+            int mine = GetLitCandleCount(Seat.Player);
+            SetGlow(playerGlow, mine);
+            SetGlow(opponentGlow, GetLitCandleCount(Seat.Opponent));
+            if (potGlow != null)
+            {
+                potGlow.intensity = _pot.Count > 0 ? glowBase + 0.015f * _pot.Count : 0f;
+            }
+
             if (lamp != null)
             {
-                int mine = _rows[(int)Seat.Player].Count + CountOrigin(Seat.Player);
-                lamp.Dimming = _atmosphere * (0.65f + 0.35f * Mathf.Clamp01(mine / 5f));
+                int starting = Mathf.Max(1, _candles[(int)Seat.Player].Count);
+                lamp.Dimming = _atmosphere * (0.65f + 0.35f * Mathf.Clamp01(mine / (float)starting));
             }
-        }
-
-        private int CountOrigin(Seat seat)
-        {
-            int count = 0;
-            foreach (CandleView candle in _pot)
-            {
-                if (candle.Origin == seat)
-                {
-                    count++;
-                }
-            }
-
-            return count;
         }
 
         private void SetGlow(Light light, int count)
@@ -755,13 +838,13 @@ namespace LastGamble.Presentation
             }
         }
 
-        private static void DestroyAll(List<CandleView> list)
+        private static void DestroyAll<T>(List<T> list) where T : Component
         {
-            foreach (CandleView candle in list)
+            foreach (T item in list)
             {
-                if (candle != null)
+                if (item != null)
                 {
-                    Destroy(candle.gameObject);
+                    Destroy(item.gameObject);
                 }
             }
 

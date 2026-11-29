@@ -18,9 +18,14 @@ namespace LastGamble.Presentation
         [SerializeField] private float breathAmount = 0.012f;
         [Tooltip("끌려가는 거리 (m, 의자 뒤쪽 어둠 속으로)")]
         [SerializeField] private float dragDistance = 3.4f;
+        [Tooltip("총에 맞아 젖혀지거나 쓰러질 때 몸이 꺾이는 높이 (m, 모델 기준)")]
+        [SerializeField] private float hipHeight = 0.55f;
 
         private Transform _active;
         private Vector3 _activeBasePosition;
+        private Quaternion _activeBaseRotation;
+        private Vector3 _poseOffset;
+        private bool _breathing = true;
         private Vector3 _seatPosition;
         private Quaternion _seatRotation;
         private bool _seatCaptured;
@@ -60,6 +65,46 @@ namespace LastGamble.Presentation
             if (_active != null)
             {
                 _activeBasePosition = _active.localPosition;
+                _activeBaseRotation = _active.localRotation;
+            }
+        }
+
+        /// <summary>총에 맞았지만 살았다: 뒤로 확 젖혀졌다가 천천히 돌아온다.</summary>
+        public IEnumerator Recoil()
+        {
+            yield return Move(0.08f, k => SetPose(Quaternion.Euler(-16f * k, 0f, 5f * k), new Vector3(0f, 0.01f * k, -0.05f * k)));
+            yield return new WaitForSeconds(0.25f);
+            yield return Move(0.9f, k =>
+            {
+                float e = 1f - Smooth(k);
+                SetPose(Quaternion.Euler(-16f * e, 0f, 5f * e), new Vector3(0f, 0.01f * e, -0.05f * e));
+            });
+            SetPose(Quaternion.identity, Vector3.zero);
+        }
+
+        /// <summary>마지막 촛불이 꺼졌다: 뒤로 젖혀졌다가 힘없이 앞으로 쓰러진다 (숨도 멎는다).</summary>
+        public IEnumerator Slump()
+        {
+            _breathing = false;
+            yield return Move(0.08f, k => SetPose(Quaternion.Euler(-18f * k, 0f, 0f), new Vector3(0f, 0f, -0.05f * k)));
+            yield return new WaitForSeconds(0.35f);
+            yield return Move(0.75f, k =>
+            {
+                float e = k * k;
+                SetPose(Quaternion.Euler(Mathf.Lerp(-18f, 44f, e), 0f, Mathf.Lerp(0f, -9f, e)), new Vector3(0f, -0.05f * e, Mathf.Lerp(-0.05f, 0.04f, e)));
+            });
+        }
+
+        /// <summary>모델(자식)의 자세를 바꾼다 (의자 = 이 오브젝트는 그대로). 회전은 엉덩이 높이를 중심으로 한다.</summary>
+        private void SetPose(Quaternion pose, Vector3 offset)
+        {
+            Quaternion parentSpace = _activeBaseRotation * pose * Quaternion.Inverse(_activeBaseRotation);
+            Vector3 hip = Vector3.up * hipHeight;
+            _poseOffset = _activeBaseRotation * offset + hip - parentSpace * hip;
+            if (_active != null)
+            {
+                _active.localRotation = _activeBaseRotation * pose;
+                _active.localPosition = _activeBasePosition + _poseOffset;
             }
         }
 
@@ -146,8 +191,12 @@ namespace LastGamble.Presentation
             if (_active != null)
             {
                 _active.localPosition = _activeBasePosition;
+                _active.localRotation = _activeBaseRotation;
                 _active = null;
             }
+
+            _poseOffset = Vector3.zero;
+            _breathing = true;
         }
 
         private GameObject Get(OpponentId id)
@@ -169,7 +218,8 @@ namespace LastGamble.Presentation
         {
             if (_active != null)
             {
-                _active.localPosition = _activeBasePosition + Vector3.up * (Mathf.Sin(Time.time * 1.3f) * breathAmount);
+                float breath = _breathing ? Mathf.Sin(Time.time * 1.3f) * breathAmount : 0f;
+                _active.localPosition = _activeBasePosition + _poseOffset + Vector3.up * breath;
             }
         }
 

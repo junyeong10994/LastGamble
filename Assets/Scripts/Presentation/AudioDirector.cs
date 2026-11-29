@@ -29,11 +29,21 @@ namespace LastGamble.Presentation
         private AudioClip _heartbeat;
         private AudioClip _lighter;
         private AudioClip _cigarette;
-        private AudioClip _bacchus;
+        private AudioClip _stimulant;
         private AudioClip _drag;
+        private AudioClip _gunshot;
+        private AudioClip _dryFire;
+        private AudioClip _hammer;
+        private AudioClip _spin;
+        private AudioClip _clink;
+        private AudioClip _load;
+        private AudioClip _tinnitus;
         private AudioClip[] _voices;
+        private AudioLowPassFilter _muffle;
+        private Coroutine _muffleRoutine;
+        private float _silence = 1f;
 
-        private int _playerCandles = 5;
+        private int _playerCandles = 4;
         private float _nextEcg;
         private float _nextHeart;
         private bool _hospital;
@@ -59,7 +69,7 @@ namespace LastGamble.Presentation
         {
             if (_ambient != null)
             {
-                _ambient.volume = (droneVolume + 0.05f * _intensity) * masterVolume * MusicGain;
+                _ambient.volume = (droneVolume + 0.05f * _intensity) * masterVolume * MusicGain * _silence;
             }
         }
 
@@ -93,9 +103,30 @@ namespace LastGamble.Presentation
             _heartbeat = ProceduralAudio.Heartbeat();
             _lighter = ProceduralAudio.NoiseBurst("Lighter", 15, 0.18f, 25f, 0.7f, 0.45f);
             _cigarette = ProceduralAudio.NoiseBurst("Cigarette", 16, 0.9f, 3f, 0.08f, 0.35f);
-            _bacchus = ProceduralAudio.Thump("Bacchus", 900f, 300f, 0.2f, 0.4f);
+            _stimulant = ProceduralAudio.Stimulant();
             _drag = ProceduralAudio.Drag(17);
+            _gunshot = ProceduralAudio.Gunshot(41);
+            _dryFire = ProceduralAudio.DryFire();
+            _hammer = ProceduralAudio.Hammer();
+            _spin = ProceduralAudio.CylinderSpin(42);
+            _clink = ProceduralAudio.Clink("BulletClink", 2900f, 0.25f, 0.35f);
+            _load = ProceduralAudio.Clink("BulletLoad", 1700f, 0.18f, 0.5f);
+            _tinnitus = ProceduralAudio.Tinnitus();
             _voices = new[] { ProceduralAudio.DealerVoice(1), ProceduralAudio.DealerVoice(2), ProceduralAudio.DealerVoice(3) };
+
+            // 총에 맞았을 때 모든 소리가 먹먹해지도록 리스너에 저역 통과 필터를 달아 둔다 (평소에는 꺼 둔다)
+            AudioListener listener = FindFirstObjectByType<AudioListener>();
+            if (listener != null)
+            {
+                _muffle = listener.GetComponent<AudioLowPassFilter>();
+                if (_muffle == null)
+                {
+                    _muffle = listener.gameObject.AddComponent<AudioLowPassFilter>();
+                }
+
+                _muffle.cutoffFrequency = 22000f;
+                _muffle.enabled = false;
+            }
 
             ApplyVolumes();
             _ambient.Play();
@@ -175,9 +206,102 @@ namespace LastGamble.Presentation
                     PlaySfx(_cigarette, 0.7f, 0.05f);
                     break;
                 default:
-                    PlaySfx(_bacchus, 1f, 0.05f);
+                    PlaySfx(_stimulant, 1f, 0.02f);
                     break;
             }
+        }
+
+        // ------------------------------------------------------------------ 리볼버
+
+        /// <summary>총알을 세우거나 옮길 때 나는 가벼운 쇳소리.</summary>
+        public void PlayBulletClink()
+        {
+            PlaySfx(_clink, 0.6f, 0.12f);
+        }
+
+        /// <summary>총알이 약실에 들어가는 소리.</summary>
+        public void PlayBulletLoad()
+        {
+            PlaySfx(_load, 0.8f, 0.06f);
+        }
+
+        public void PlayCylinderSpin()
+        {
+            PlaySfx(_spin, 0.9f, 0.03f);
+        }
+
+        public void PlayHammer()
+        {
+            PlaySfx(_hammer, 0.9f, 0.04f);
+        }
+
+        public void PlayDryFire()
+        {
+            PlaySfx(_dryFire, 1f, 0.03f);
+        }
+
+        public void PlayGunshot()
+        {
+            PlaySfx(_gunshot, 1f, 0.03f);
+        }
+
+        /// <summary>내가 맞았을 때: 소리가 먹먹해졌다가(저역 통과) 서서히 돌아오고, 이명이 들린다.</summary>
+        public void Muffle(float duration)
+        {
+            _voice.PlayOneShot(_tinnitus, 0.5f * masterVolume * SfxGain);
+            if (_muffle == null)
+            {
+                return;
+            }
+
+            if (_muffleRoutine != null)
+            {
+                StopCoroutine(_muffleRoutine);
+            }
+
+            _muffleRoutine = StartCoroutine(MuffleRoutine(duration));
+        }
+
+        private System.Collections.IEnumerator MuffleRoutine(float duration)
+        {
+            _muffle.enabled = true;
+            float elapsed = 0f;
+            while (elapsed < duration)
+            {
+                elapsed += Time.deltaTime;
+                float k = Mathf.Clamp01(elapsed / duration);
+                // 처음엔 아주 먹먹하게(300Hz) 있다가 천천히 돌아온다
+                _muffle.cutoffFrequency = Mathf.Lerp(300f, 22000f, k * k * k);
+                yield return null;
+            }
+
+            _muffle.cutoffFrequency = 22000f;
+            _muffle.enabled = false;
+            _muffleRoutine = null;
+        }
+
+        /// <summary>잠깐의 정적: 배경음이 꺼졌다가 돌아온다 (상대가 쓰러진 직후).</summary>
+        public System.Collections.IEnumerator Silence(float hold, float fade)
+        {
+            yield return FadeSilence(0f, 0.25f);
+            yield return new WaitForSeconds(hold);
+            yield return FadeSilence(1f, fade);
+        }
+
+        private System.Collections.IEnumerator FadeSilence(float target, float duration)
+        {
+            float from = _silence;
+            float elapsed = 0f;
+            while (elapsed < duration)
+            {
+                elapsed += Time.deltaTime;
+                _silence = Mathf.Lerp(from, target, Mathf.Clamp01(elapsed / duration));
+                ApplyVolumes();
+                yield return null;
+            }
+
+            _silence = target;
+            ApplyVolumes();
         }
 
         /// <summary>의자째 끌려가는(또는 다가오는) 소리.</summary>
@@ -198,12 +322,12 @@ namespace LastGamble.Presentation
         private void Update()
         {
             float now = Time.time;
-            float danger = 1f - Mathf.Clamp01((_playerCandles - 1) / 4f); // 5개 이상 0 → 1개 이하 1
+            float danger = 1f - Mathf.Clamp01((_playerCandles - 1) / 3f); // 4개 이상 0 → 1개 이하 1
 
             if (ecgEnabled && now >= _nextEcg)
             {
                 float volume = _hospital ? 0.45f : Mathf.Lerp(0.05f, 0.24f, danger);
-                _ecg.PlayOneShot(_ecgBeep, volume * masterVolume * MusicGain);
+                _ecg.PlayOneShot(_ecgBeep, volume * masterVolume * MusicGain * (_hospital ? 1f : _silence));
                 _nextEcg = now + (_hospital ? 1.0f : Mathf.Lerp(2.2f, 0.6f, danger));
             }
 

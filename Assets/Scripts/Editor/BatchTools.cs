@@ -90,12 +90,14 @@ namespace LastGamble.EditorTools
             var hud = Object.FindFirstObjectByType<HUD>();
             hud.SetOpponent("플레이어 2 (47세, 가정주부)");
             hud.SetHandInfo(3, Seat.Player);
-            hud.SetCounts(4, 3, 5);
-            hud.ShowAction("상대: 레이즈 (+1)");
-            hud.ShowResult("내 패: 행렬 (합 12)\n상대 패: 쌍 (합 9)\n이겼다 · 판돈 4개를 가져온다");
+            hud.SetCounts(4, 3, 4, 5, 2);
+            hud.ShowAction("상대: 레이즈 (총알 1발)");
+            hud.ShowResult("내 패: 행렬 (합 12)\n상대 패: 쌍 (합 9)\n이겼다 · 걸린 총알 4발을 가져오고 쏜다");
             Object.FindFirstObjectByType<SubtitleUI>().ShowStatic("살고 싶다면, 이기면 된다.");
-            Object.FindFirstObjectByType<BettingUI>().Show(new[] { BetAction.CheckCall, BetAction.Fold }, true, "첫 번째 베팅 · 상대가 레이즈했다",
-                new[] { ItemType.Cigarette, ItemType.Lighter, ItemType.Lighter, ItemType.Bacchus }, new[] { ItemType.Cigarette, ItemType.Lighter, ItemType.Bacchus });
+            var context = new LastGamble.Game.BetDecisionContext(Seat.Player, OpponentId.Player2, new[] { Card.White(3), Card.Black(7) }, null, 0, false,
+                new[] { BetAction.CheckCall, BetAction.Raise, BetAction.Fold }, true, 1, 3, 4, 5, 2, 1, 2, 2,
+                new[] { ItemType.Cigarette, ItemType.Stimulant }, new[] { ItemType.Cigarette });
+            Object.FindFirstObjectByType<BettingUI>().Show(context, "첫 번째 베팅 · 상대가 레이즈했다 · 내 총알 5발 · 판돈 1발");
             hud.ShowNote("엿본 상대 카드: 검 7");
         }
     }
