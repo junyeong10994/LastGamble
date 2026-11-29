@@ -299,22 +299,47 @@ namespace LastGamble.Presentation
             return Create("Tinnitus", Normalize(data, 0.35f));
         }
 
-        /// <summary>각성제: 주사기를 꽂는 짧은 소리 + 심장이 크게 한 번 뛴다.</summary>
+        /// <summary>각성제 (드링크병): 뚜껑을 따는 "딸깍-칙" → 꿀꺽꿀꺽 → 심장이 크게 한 번 뛴다.</summary>
         public static AudioClip Stimulant()
         {
-            const float duration = 1.1f;
+            const float duration = 1.5f;
             int count = (int)(SampleRate * duration);
             var data = new float[count];
             var random = new System.Random(33);
+            float low = 0f;
             for (int i = 0; i < count; i++)
             {
                 float t = i / (float)SampleRate;
-                float hiss = t < 0.25f ? ((float)random.NextDouble() * 2f - 1f) * Mathf.Exp(-t * 14f) * 0.35f : 0f;
-                data[i] = hiss;
+                float white = (float)random.NextDouble() * 2f - 1f;
+                low += (white - low) * 0.12f;
+                float s = 0f;
+
+                // 뚜껑: 금속이 비틀리는 짧은 딸깍 + 탄산이 새는 칙
+                if (t < 0.08f)
+                {
+                    s += white * Mathf.Exp(-t * 90f) * 0.8f + Mathf.Sin(2f * Mathf.PI * 3100f * t) * Mathf.Exp(-t * 70f) * 0.3f;
+                }
+
+                if (t > 0.06f && t < 0.35f)
+                {
+                    s += white * 0.25f * Mathf.Exp(-(t - 0.06f) * 9f);
+                }
+
+                // 꿀꺽 두 번 (낮게 꺼지는 소리)
+                foreach (float start in new[] { 0.45f, 0.7f })
+                {
+                    float u = t - start;
+                    if (u > 0f && u < 0.16f)
+                    {
+                        s += (Mathf.Sin(2f * Mathf.PI * Mathf.Lerp(260f, 120f, u / 0.16f) * u) * 0.6f + low * 0.6f) * Mathf.Sin(u / 0.16f * Mathf.PI);
+                    }
+                }
+
+                data[i] = s;
             }
 
-            AddThump(data, 0.42f, 48f, 1.2f);
-            AddThump(data, 0.68f, 44f, 0.9f);
+            AddThump(data, 1.02f, 48f, 1.1f);
+            AddThump(data, 1.26f, 44f, 0.8f);
             return Create("Stimulant", Normalize(data, 0.9f));
         }
 

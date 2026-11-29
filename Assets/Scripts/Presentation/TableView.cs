@@ -186,7 +186,7 @@ namespace LastGamble.Presentation
             return _items[(int)seat].Count;
         }
 
-        /// <summary>판 시작: 딜러가 아이템을 건넨다. 자리가 없으면(보유 한도) 테이블 아래로 떨어뜨려 버린다.</summary>
+        /// <summary>판 시작: 딜러가 아이템을 건넨다 (비어 있는 첫 칸으로). 자리가 없으면(보유 한도) 테이블 아래로 떨어뜨려 버린다.</summary>
         public IEnumerator GiveItem(Seat seat, ItemType item, bool kept)
         {
             ItemView view = ItemView.Create(_objects, item, Tint);
@@ -194,8 +194,9 @@ namespace LastGamble.Presentation
             Sound(a => a.PlayCandle());
             if (kept)
             {
+                view.Slot = FreeSlot(seat);
                 _items[(int)seat].Add(view);
-                yield return AnimateItems(seat);
+                yield return MoveToSlot(seat, view);
                 yield break;
             }
 
@@ -224,16 +225,18 @@ namespace LastGamble.Presentation
             if (index >= 0)
             {
                 ItemView old = list[index];
+                incoming.Slot = old.Slot; // 버린 아이템의 칸에 그대로 놓는다
                 list[index] = incoming;
                 StartCoroutine(DropAndDestroy(old));
             }
             else
             {
+                incoming.Slot = FreeSlot(seat);
                 list.Add(incoming);
             }
 
             Sound(a => a.PlayCandle());
-            yield return AnimateItems(seat);
+            yield return MoveToSlot(seat, incoming);
         }
 
         /// <summary>받지 않기: 떠 있던 새 아이템이 테이블 아래로 떨어져 사라진다.</summary>
@@ -279,7 +282,7 @@ namespace LastGamble.Presentation
                 Destroy(view.gameObject);
             }
 
-            yield return AnimateItems(seat);
+            // 남은 아이템은 움직이지 않는다 (예전에는 칸을 당기며 위로 들썩였다 — 플레이테스트 2차 의견)
         }
 
         /// <summary>장부와 맞춘다 (승부 시작·안전장치).</summary>
@@ -309,21 +312,29 @@ namespace LastGamble.Presentation
 
                 for (int i = 0; i < list.Count; i++)
                 {
+                    list[i].Slot = i;
                     list[i].transform.SetPositionAndRotation(layout.GetItemPosition(seat, i), Quaternion.identity);
                 }
             }
         }
 
-        private IEnumerator AnimateItems(Seat seat)
+        /// <summary>비어 있는 가장 앞 칸.</summary>
+        private int FreeSlot(Seat seat)
         {
             List<ItemView> list = _items[(int)seat];
-            var moves = new List<IEnumerator>();
-            for (int i = 0; i < list.Count; i++)
+            for (int slot = 0; ; slot++)
             {
-                moves.Add(Tween.Move(list[i].transform, layout.GetItemPosition(seat, i), Quaternion.identity, cardFlightTime, 0.06f));
+                if (!list.Exists(v => v != null && v.Slot == slot))
+                {
+                    return slot;
+                }
             }
+        }
 
-            yield return Tween.All(this, moves);
+        /// <summary>새로 놓는 아이템 하나만 제 칸으로 옮긴다 (다른 아이템은 그대로).</summary>
+        private IEnumerator MoveToSlot(Seat seat, ItemView view)
+        {
+            yield return Tween.Move(view.transform, layout.GetItemPosition(seat, view.Slot), Quaternion.identity, cardFlightTime, 0.06f);
         }
 
         /// <summary>담배: 상대 카드 한 장이 잠깐 들려 주인공 쪽으로 앞면을 보인다 (주인공만 본다).</summary>

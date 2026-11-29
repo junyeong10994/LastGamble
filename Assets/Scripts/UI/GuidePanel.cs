@@ -81,7 +81,8 @@ namespace LastGamble.UI
             }
         }
 
-        private void ShowPage(int index)
+        /// <summary>index쪽(0부터)을 보여 준다 (버튼·테스트 캡처).</summary>
+        public void ShowPage(int index)
         {
             _page = Mathf.Clamp(index, 0, _pages.Count - 1);
             titleText.text = _pages[_page].title;

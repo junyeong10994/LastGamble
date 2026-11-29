@@ -15,7 +15,7 @@ namespace LastGamble.Presentation
         [SerializeField] private GameObject player3;
         [SerializeField] private GameObject player4;
         [SerializeField] private GameObject reaper;
-        [SerializeField] private float breathAmount = 0.012f;
+        [SerializeField] private float breathAmount = 0.008f;
         [Tooltip("끌려가는 거리 (m, 의자 뒤쪽 어둠 속으로)")]
         [SerializeField] private float dragDistance = 3.4f;
         [Tooltip("총에 맞아 젖혀지거나 쓰러질 때 몸이 꺾이는 높이 (m, 모델 기준)")]
@@ -26,6 +26,9 @@ namespace LastGamble.Presentation
         private Quaternion _activeBaseRotation;
         private Vector3 _poseOffset;
         private bool _breathing = true;
+        private Transform _head;
+        private Vector3 _headBasePosition;
+        private Quaternion _headBaseRotation;
         private Vector3 _seatPosition;
         private Quaternion _seatRotation;
         private bool _seatCaptured;
@@ -66,6 +69,12 @@ namespace LastGamble.Presentation
             {
                 _activeBasePosition = _active.localPosition;
                 _activeBaseRotation = _active.localRotation;
+                _head = _active.Find("Head");
+                if (_head != null)
+                {
+                    _headBasePosition = _head.localPosition;
+                    _headBaseRotation = _head.localRotation;
+                }
             }
         }
 
@@ -82,17 +91,40 @@ namespace LastGamble.Presentation
             SetPose(Quaternion.identity, Vector3.zero);
         }
 
-        /// <summary>마지막 촛불이 꺼졌다: 뒤로 젖혀졌다가 힘없이 앞으로 쓰러진다 (숨도 멎는다).</summary>
+        /// <summary>
+        /// 마지막 촛불이 꺼졌다: 맞는 순간 머뭇거림 없이 의자 등받이 쪽으로 털썩 젖혀지고 고개가 뒤로 꺾인다 (숨도 멎는다).
+        /// 앞으로 엎어지면 팔이 테이블을 뚫으므로 (플레이테스트 2차 의견) 뒤로 쓰러지게 했다. 뒤로 젖혀지면 손은 테이블 위로 들린다.
+        /// </summary>
         public IEnumerator Slump()
         {
             _breathing = false;
-            yield return Move(0.08f, k => SetPose(Quaternion.Euler(-18f * k, 0f, 0f), new Vector3(0f, 0f, -0.05f * k)));
-            yield return new WaitForSeconds(0.35f);
-            yield return Move(0.75f, k =>
+            yield return Move(0.22f, k =>
             {
-                float e = k * k;
-                SetPose(Quaternion.Euler(Mathf.Lerp(-18f, 44f, e), 0f, Mathf.Lerp(0f, -9f, e)), new Vector3(0f, -0.05f * e, Mathf.Lerp(-0.05f, 0.04f, e)));
+                float e = 1f - (1f - k) * (1f - k); // 맞는 순간 바로, 빠르게
+                SetPose(Quaternion.Euler(-9f * e, 0f, 7f * e), new Vector3(0f, -0.04f * e, -0.04f * e));
+                SetHeadDroop(Quaternion.Euler(-34f * e, 6f * e, 20f * e));
             });
+
+            // 힘이 빠지며 조금 더 처진다
+            yield return Move(0.35f, k =>
+            {
+                float e = k * k * (3f - 2f * k);
+                SetPose(Quaternion.Euler(-9f - 2f * e, 0f, 7f + 2f * e), new Vector3(0f, -0.04f - 0.01f * e, -0.04f));
+                SetHeadDroop(Quaternion.Euler(-34f - 6f * e, 6f, 20f + 6f * e));
+            });
+        }
+
+        /// <summary>고개를 목 아래쪽을 중심으로 돌린다 (쓰러졌을 때 고개가 꺾임).</summary>
+        private void SetHeadDroop(Quaternion droop)
+        {
+            if (_head == null)
+            {
+                return;
+            }
+
+            Vector3 neck = _headBasePosition + new Vector3(0f, -0.12f, -0.02f);
+            _head.localPosition = neck + droop * (_headBasePosition - neck);
+            _head.localRotation = droop * _headBaseRotation;
         }
 
         /// <summary>모델(자식)의 자세를 바꾼다 (의자 = 이 오브젝트는 그대로). 회전은 엉덩이 높이를 중심으로 한다.</summary>
@@ -195,6 +227,13 @@ namespace LastGamble.Presentation
                 _active = null;
             }
 
+            if (_head != null)
+            {
+                _head.localPosition = _headBasePosition;
+                _head.localRotation = _headBaseRotation;
+                _head = null;
+            }
+
             _poseOffset = Vector3.zero;
             _breathing = true;
         }
@@ -218,7 +257,8 @@ namespace LastGamble.Presentation
         {
             if (_active != null)
             {
-                float breath = _breathing ? Mathf.Sin(Time.time * 1.3f) * breathAmount : 0f;
+                // 숨쉬기는 위로만 움직인다: 아래로 내려가면 테이블에 얹은 손이 테이블을 뚫는다 (플레이테스트 2차 의견)
+                float breath = _breathing ? (0.5f + 0.5f * Mathf.Sin(Time.time * 1.3f)) * breathAmount : 0f;
                 _active.localPosition = _activeBasePosition + _poseOffset + Vector3.up * breath;
             }
         }

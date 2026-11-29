@@ -109,6 +109,82 @@ namespace LastGamble.Tests
         }
 
         [Test]
+        public void ThreeFoldsInARow_NotAllowed_ResetsAfterPlayingAHand()
+        {
+            var match = new MatchState(MatchConfig.For(OpponentId.Player2), new GameRandom(42));
+            match.DecideTurnOrder();
+
+            FoldBy(match.StartNextHand(), P);
+            FoldBy(match.StartNextHand(), P);
+            HandState third = match.StartNextHand();
+
+            Assert.That(match.GetConsecutiveFolds(P), Is.EqualTo(2));
+            Assert.That(third.IsFoldAllowed(P), Is.False, "세 판 연속으로는 포기할 수 없다");
+            Assert.That(third.IsFoldAllowed(O), Is.True);
+            third.Advance();
+            if (third.CurrentRound.CurrentActor == O)
+            {
+                third.Bet(O, BetAction.CheckCall);
+            }
+
+            Assert.That(third.CurrentRound.GetLegalActions(), Has.No.Member(BetAction.Fold));
+            FinishByChecking(third);
+
+            HandState fourth = match.StartNextHand();
+            Assert.That(match.GetConsecutiveFolds(P), Is.EqualTo(0), "포기하지 않은 판이 나오면 다시 0");
+            Assert.That(fourth.IsFoldAllowed(P), Is.True);
+        }
+
+        [Test]
+        public void ConsecutiveFoldLimit_ZeroMeansUnlimited()
+        {
+            var match = new MatchState(MatchConfig.For(OpponentId.Player2, new RuleConfig(maxConsecutiveFolds: 0)), new GameRandom(42));
+            match.DecideTurnOrder();
+            for (int i = 0; i < 4; i++)
+            {
+                FoldBy(match.StartNextHand(), P);
+            }
+
+            Assert.That(match.StartNextHand().IsFoldAllowed(P), Is.True);
+        }
+
+        /// <summary>seat가 자기 차례에 포기하고, 이긴 쪽은 쏘지 않는다.</summary>
+        private static void FoldBy(HandState hand, Seat seat)
+        {
+            hand.Advance();
+            if (hand.CurrentRound.CurrentActor != seat)
+            {
+                hand.Bet(hand.CurrentRound.CurrentActor, BetAction.CheckCall);
+            }
+
+            hand.Bet(seat, BetAction.Fold);
+            if (hand.IsAwaitingShot)
+            {
+                hand.DeclineShot();
+            }
+        }
+
+        /// <summary>체크로 끝까지 진행하고, 쏠 차례면 1발로 쏜다.</summary>
+        private static void FinishByChecking(HandState hand)
+        {
+            while (!hand.IsComplete)
+            {
+                if (hand.IsBetting)
+                {
+                    hand.Bet(hand.CurrentRound.CurrentActor, BetAction.CheckCall);
+                }
+                else if (hand.IsAwaitingShot)
+                {
+                    hand.Fire(1, new GameRandom(1));
+                }
+                else
+                {
+                    hand.Advance();
+                }
+            }
+        }
+
+        [Test]
         public void StartNextHand_WhileHandInProgress_Throws()
         {
             var match = new MatchState(MatchConfig.For(OpponentId.Player2), new GameRandom(1));
@@ -238,7 +314,7 @@ namespace LastGamble.Tests
                             else
                             {
                                 int load = 1 + random.Next(hand.MaxLoad);
-                                Assert.That(!hand.IsFoldShot || load == 1, Is.True, "포기한 상대에게는 1발");
+                                Assert.That(!hand.IsFoldShot || load <= 2, Is.True, "포기한 상대에게는 최대 2발");
                                 spent = load;
                                 hand.Fire(load, random);
                             }

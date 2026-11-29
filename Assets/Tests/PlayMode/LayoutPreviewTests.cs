@@ -118,10 +118,16 @@ namespace LastGamble.Tests
             fire.Show(6, 8, true, 4);
             yield return null;
             Capture(directory, opponent + "-fire-buttons");
-            fire.ShowFoldShot(1, 5, 4);
+            fire.ShowFoldShot(2, 5, 4);
             yield return null;
             Capture(directory, opponent + "-fold-shot-buttons");
             fire.Hide();
+
+            // 상대가 쓰러진 모습 (뒤로 젖혀져야 하고, 팔이 테이블을 뚫으면 안 된다)
+            var opponentView = Object.FindFirstObjectByType<LastGamble.Presentation.OpponentView>();
+            yield return opponentView.Slump();
+            yield return null;
+            Capture(directory, opponent + "-slump");
         }
 
         private static void TablePose(LastGamble.Presentation.RevolverView revolver, Vector3 position, Vector3 target, float scale)

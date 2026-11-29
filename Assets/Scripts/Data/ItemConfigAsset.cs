@@ -13,7 +13,7 @@ namespace LastGamble.Data
         [SerializeField, Min(0f)] private float stimulant = 0.5f;
         [SerializeField, Min(0f)] private float lighter = 0.2f;
 
-        [Header("보유 칸 (기본 2. 꽉 차면 가진 것과 바꾸거나 받지 않는다. 0 = 제한 없음)")]
+        [Header("보유 칸 (기본 3. 꽉 차면 가진 것과 바꾸거나 받지 않는다. 0 = 제한 없음)")]
         [SerializeField, Min(0)] private int maxHeld = ItemConfig.DefaultMaxHeld;
 
         public ItemConfig ToConfig()

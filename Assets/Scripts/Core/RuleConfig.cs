@@ -15,7 +15,8 @@ namespace LastGamble.Core
         public const int DefaultBulletsPerHand = 3;
         public const int DefaultBulletsAfterFold = 2;
         public const int DefaultMaxRaisesPerRound = 3;
-        public const int DefaultFoldShotMaxLoad = 1;
+        public const int DefaultFoldShotMaxLoad = 2;
+        public const int DefaultMaxConsecutiveFolds = 2;
 
         /// <summary>리볼버 실린더의 약실 수 (= 한 번에 넣을 수 있는 최대 총알).</summary>
         public const int ChamberCount = 6;
@@ -31,8 +32,15 @@ namespace LastGamble.Core
             int bulletsPerHand = DefaultBulletsPerHand,
             int bulletsAfterFold = DefaultBulletsAfterFold,
             int maxRaisesPerRound = DefaultMaxRaisesPerRound,
-            int foldShotMaxLoad = DefaultFoldShotMaxLoad)
+            int foldShotMaxLoad = DefaultFoldShotMaxLoad,
+            int maxConsecutiveFolds = DefaultMaxConsecutiveFolds)
         {
+            if (maxConsecutiveFolds < 0)
+            {
+                throw new ArgumentOutOfRangeException(nameof(maxConsecutiveFolds));
+            }
+
+            MaxConsecutiveFolds = maxConsecutiveFolds;
             if (foldShotMaxLoad < 0 || foldShotMaxLoad > ChamberCount)
             {
                 throw new ArgumentOutOfRangeException(nameof(foldShotMaxLoad), "포기한 상대에게 넣을 수 있는 총알은 0~6발.");
@@ -65,11 +73,14 @@ namespace LastGamble.Core
 
         /// <summary>
         /// 상대가 포기했을 때 이긴 쪽이 쏠 수 있는 최대 장전 수 (쏠지 말지는 이긴 쪽이 고른다, 각성제 불가).
-        /// 0이면 포기하면 발사가 없다 (총알 룰렛 첫 규칙). 기본 1발 = 포기해도 17% 확률로 맞을 수 있다.
+        /// 0이면 포기하면 발사가 없다 (총알 룰렛 첫 규칙). 기본 2발 (플레이 후 1 → 2).
         /// </summary>
         public int FoldShotMaxLoad { get; }
 
-        /// <summary>기획서 기본값: 촛불 4/4/5, 시작 총알 2, 판마다 +3 (포기하면 +2), 라운드당 레이즈 3회, 포기한 상대에게 최대 1발.</summary>
+        /// <summary>연속으로 포기할 수 있는 판 수. 기본 2 = 세 판 연속으로는 포기할 수 없다. 0이면 제한 없음.</summary>
+        public int MaxConsecutiveFolds { get; }
+
+        /// <summary>기획서 기본값: 촛불 4/4/5, 시작 총알 2, 판마다 +3 (포기하면 +2), 라운드당 레이즈 3회, 포기한 상대에게 최대 2발, 포기는 2판 연속까지.</summary>
         public static RuleConfig Default => new RuleConfig();
 
         /// <summary>주인공의 시작 촛불.</summary>
@@ -101,7 +112,7 @@ namespace LastGamble.Core
         public override string ToString()
         {
             return "촛불 " + PlayerCandles + "/" + OpponentCandles + "/" + ReaperCandles + ", 총알 시작 " + StartingBullets + " 판마다 +" + BulletsPerHand
-                + " (포기 +" + BulletsAfterFold + "), 레이즈 " + MaxRaisesPerRound + "회, 포기한 상대에게 최대 " + FoldShotMaxLoad + "발";
+                + " (포기 +" + BulletsAfterFold + "), 레이즈 " + MaxRaisesPerRound + "회, 포기한 상대에게 최대 " + FoldShotMaxLoad + "발, 포기는 " + MaxConsecutiveFolds + "판 연속까지";
         }
     }
 }

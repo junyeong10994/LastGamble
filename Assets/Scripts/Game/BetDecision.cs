@@ -194,7 +194,7 @@ namespace LastGamble.Game
             IsFoldShot = isFoldShot;
         }
 
-        /// <summary>상대가 포기해서 쏠지 말지 고르는 경우 (최대 1발, 각성제 불가, Load 0 = 쏘지 않기).</summary>
+        /// <summary>상대가 포기해서 쏠지 말지 고르는 경우 (최대 2발, 각성제 불가, Load 0 = 쏘지 않기).</summary>
         public bool IsFoldShot { get; }
 
         public Seat Shooter { get; }

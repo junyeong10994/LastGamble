@@ -178,7 +178,8 @@ namespace LastGamble.Game
             yield return opponentView.EmergeFromDarkness(1.8f);
         }
 
-        public IEnumerator RunMatch(OpponentId opponent, IRandom random, Action<MatchOutcome> onFinished)
+        /// <param name="retry">게임오버 뒤 다시 도전이면 true: 사신의 시작 대사·규칙 안내를 생략한다 (플레이테스트 2차 의견).</param>
+        public IEnumerator RunMatch(OpponentId opponent, IRandom random, Action<MatchOutcome> onFinished, bool retry = false)
         {
             if (PlayerDecider == null || OpponentDecider == null)
             {
@@ -191,24 +192,27 @@ namespace LastGamble.Game
             Match = new MatchState(MatchConfig.For(opponent, CurrentRules), random, null, ItemConfig);
             hud.SetVisible(true);
 
-            string opening = opponent == OpponentId.Reaper
-                ? Lines.GetRandom("reaper_start", "이제 나와 하자.")
-                : Lines.GetRandom("match_start", "다음 손님이군.");
-            yield return SayDealer(opening, 1.8f * pace);
-            if (opponent == OpponentId.Player2)
+            if (!retry)
             {
-                // 첫 승부: 총알 룰렛 규칙과 도구를 짧게 안내한다
-                yield return SayDealer(Lines.Get("rules_intro", "총알을 걸어라. 이긴 쪽이 쏜다."), 2.4f * pace);
-                yield return SayDealer(Lines.Get("items_intro", "도구는 판마다 하나씩 받는다."), 2.2f * pace);
+                string opening = opponent == OpponentId.Reaper
+                    ? Lines.GetRandom("reaper_start", "이제 나와 하자.")
+                    : Lines.GetRandom("match_start", "다음 손님이군.");
+                yield return SayDealer(opening, 1.8f * pace);
+                if (opponent == OpponentId.Player2)
+                {
+                    // 첫 승부: 총알 룰렛 규칙과 도구를 짧게 안내한다
+                    yield return SayDealer(Lines.Get("rules_intro", "총알을 걸어라. 이긴 쪽이 쏜다."), 2.4f * pace);
+                    yield return SayDealer(Lines.Get("items_intro", "도구는 판마다 하나씩 받는다."), 2.2f * pace);
+                }
+
+                if (Match.Config.CommunityAfterSecondBetting)
+                {
+                    // 사신전 특수 규칙은 반칙이 아니라 공개된 규칙으로 안내한다 (CLAUDE.md 11-2)
+                    yield return SayDealer(Lines.Get("reaper_rule", "내 판에서는 공용 카드를 마지막 베팅이 끝난 뒤에 연다."), 3f * pace);
+                }
             }
 
-            if (Match.Config.CommunityAfterSecondBetting)
-            {
-                // 사신전 특수 규칙은 반칙이 아니라 공개된 규칙으로 안내한다 (CLAUDE.md 11-2)
-                yield return SayDealer(Lines.Get("reaper_rule", "내 판에서는 공용 카드를 마지막 베팅이 끝난 뒤에 연다."), 3f * pace);
-            }
-
-            yield return DecideTurnOrder();
+            yield return DecideTurnOrder(retry);
 
             while (!Match.IsOver)
             {
@@ -223,10 +227,13 @@ namespace LastGamble.Game
 
         // ------------------------------------------------------------------ 순서 정하기
 
-        private IEnumerator DecideTurnOrder()
+        private IEnumerator DecideTurnOrder(bool quiet)
         {
             Step?.Invoke("TurnOrder");
-            SayDealerAsync(Lines.Get("turn_order", "한 장씩 뽑아라. 낮은 쪽이 먼저다."), 1.6f * pace);
+            if (!quiet)
+            {
+                SayDealerAsync(Lines.Get("turn_order", "한 장씩 뽑아라. 낮은 쪽이 먼저다."), 1.6f * pace);
+            }
             TurnOrderResult order = Match.DecideTurnOrder();
             for (int i = 0; i < order.Draws.Count; i++)
             {
@@ -283,28 +290,24 @@ namespace LastGamble.Game
             hud.ShowAction(string.Empty);
             UpdateCounts();
 
-            // 아이템 지급 (매 판 1개씩, 칸 2개 — 꽉 차면 바꾸거나 받지 않는다. 승부가 끝나면 사라진다)
+            // 아이템 지급 (매 판 1개씩, 칸 3개 — 꽉 차면 바꾸거나 받지 않는다. 승부가 끝나면 사라진다)
+            // 플레이테스트 2차 의견: 받은 아이템·칸이 꽉 찼다는 글씨는 쓰지 않는다 (테이블 위 실물로 보인다)
             if (Match.LastGrants.Count > 0)
             {
                 var gives = new List<IEnumerator>();
                 var full = new List<ItemGrant>();
-                var text = new StringBuilder("아이템 · ");
                 foreach (ItemGrant grant in Match.LastGrants)
                 {
-                    text.Append(grant.Seat == Seat.Player ? "나: " : "상대: ").Append(grant.Item.ToKoreanName());
                     if (grant.Kept)
                     {
                         gives.Add(table.GiveItem(grant.Seat, grant.Item, true));
-                        text.Append("   ");
                     }
                     else
                     {
                         full.Add(grant);
-                        text.Append(" (칸이 꽉 참)   ");
                     }
                 }
 
-                hud.ShowAction(text.ToString().TrimEnd());
                 yield return Tween.All(table, gives);
                 foreach (ItemGrant grant in full)
                 {
@@ -360,7 +363,6 @@ namespace LastGamble.Game
         private IEnumerator ResolveFullInventory(ItemGrant grant)
         {
             Seat seat = grant.Seat;
-            string who = seat == Seat.Player ? "나" : "상대";
             ItemView pending = null;
             yield return table.PresentPendingItem(seat, grant.Item, view => pending = view);
 
@@ -368,11 +370,6 @@ namespace LastGamble.Game
             ItemType? discard = null;
             if (options.Count > 0)
             {
-                if (seat == Seat.Opponent)
-                {
-                    hud.ShowAction("상대의 아이템 칸이 꽉 찼다… 무엇을 버릴지 고르는 중");
-                }
-
                 IBetDecider decider = seat == Seat.Player ? PlayerDecider : OpponentDecider;
                 var context = new ItemSwapContext(seat, _opponent, new List<ItemType>(Match.Items.Get(seat)), grant.Item, options,
                     Match.Candles.Get(seat), Match.Candles.GetStarting(seat));
@@ -381,13 +378,11 @@ namespace LastGamble.Game
 
             if (discard.HasValue && Match.Items.Replace(seat, discard.Value, grant.Item))
             {
-                hud.ShowAction(who + ": " + discard.Value.ToKoreanName() + "을(를) 버리고 " + grant.Item.ToKoreanName() + "을(를) 가졌다");
                 ItemSwapped?.Invoke(seat, discard.Value, grant.Item);
                 yield return table.SwapItem(seat, pending, discard.Value);
             }
             else
             {
-                hud.ShowAction(who + ": " + grant.Item.ToKoreanName() + "은(는) 받지 않았다 (칸이 꽉 찼다)");
                 yield return table.DiscardPendingItem(pending);
             }
 
@@ -466,10 +461,7 @@ namespace LastGamble.Game
             }
             else
             {
-                bool canShoot = hand.IsFoldShot;
-                hud.ShowResult(result.FoldedBy == Seat.Player
-                    ? "포기했다 · 걸린 총알 " + result.Pot + "발을 넘겨준다" + (canShoot ? " · 상대가 1발로 쏠 수 있다" : string.Empty)
-                    : "상대가 포기했다 · 걸린 총알 " + result.Pot + "발을 가져온다" + (canShoot ? " · 1발로 쏠 수 있다" : string.Empty));
+                hud.ShowResult(result.FoldedBy == Seat.Player ? "포기했다" : "상대가 포기했다");
             }
 
             if (result.IsSplit)
@@ -510,9 +502,9 @@ namespace LastGamble.Game
 
             if (foldShot)
             {
-                // 상대가 포기했다: 이긴 쪽이 최대 1발로 쏠지 먼저 고르고, 쏠 때만 리볼버를 든다 (CLAUDE.md 4-9)
+                // 상대가 포기했다: 이긴 쪽이 최대 2발로 쏠지 먼저 고르고, 쏠 때만 리볼버를 든다 (CLAUDE.md 4-9)
                 Step?.Invoke("FoldShotChoice");
-                hud.ShowAction(mine ? "상대가 포기했다 · 1발로 쏠 수 있다" : "상대가 리볼버를 내려다본다… 쏠지 고르는 중");
+                hud.ShowAction(mine ? "상대가 포기했다 · " + hand.MaxLoad + "발까지 쏠 수 있다" : "상대가 리볼버를 내려다본다… 쏠지 고르는 중");
                 yield return decider.ChooseShot(context, c => choice = c);
                 if (!choice.HasValue || choice.Value.Declined)
                 {
@@ -597,6 +589,15 @@ namespace LastGamble.Game
 
                     StartCoroutine(revolver.Fire(true, chamber));
                     _hiddenHits = Mathf.Max(0, _hiddenHits - 1);
+                    if (Match.Candles.Get(target) == 0 && _hiddenHits == 0)
+                    {
+                        // 마지막 촛불: 맞는 순간 바로 쓰러진다 (플레이테스트 2차 의견: 머뭇거리지 않게)
+                        ShotFired?.Invoke(shot);
+                        Step?.Invoke("Shot");
+                        yield return Die(target);
+                        yield break;
+                    }
+
                     yield return Hit(target);
                 }
                 else
@@ -617,45 +618,35 @@ namespace LastGamble.Game
             Step?.Invoke("Shot");
             yield return Wait(0.5f);
             yield return revolver.Lower(0.7f);
-
-            if (hand.Candles.Get(target) == 0)
-            {
-                yield return Defeat(target);
-            }
         }
 
-        /// <summary>맞았다: 내가 맞으면 하얗게 번쩍 → 깜빡임·흔들림 → 먹먹한 소리 → 회복. 상대가 맞으면 뒤로 젖혀진다. 촛불 하나가 꺼진다.</summary>
+        /// <summary>맞았지만 살았다: 내가 맞으면 하얗게 번쩍 → 깜빡임·흔들림 → 먹먹한 소리 → 회복. 상대가 맞으면 뒤로 젖혀진다. 촛불 하나가 꺼진다.</summary>
         private IEnumerator Hit(Seat target)
         {
-            bool fatal = Match.Candles.Get(target) == 0 && _hiddenHits == 0;
             if (target == Seat.Player)
             {
                 hud.ShowAction("맞았다 — 내 촛불 하나가 꺼졌다");
                 StartCoroutine(WhiteFlash());
-                if (cameraDirector != null && !fatal)
+                if (cameraDirector != null)
                 {
                     StartCoroutine(cameraDirector.Shake(1.1f, 0.035f));
                 }
 
                 if (audioDirector != null)
                 {
-                    audioDirector.Muffle(fatal ? 4.5f : 3.2f);
+                    audioDirector.Muffle(3.2f);
                 }
 
                 yield return new WaitForSeconds(0.35f);
                 yield return table.ExtinguishCandle(Seat.Player);
                 UpdateCounts();
-                yield return Wait(fatal ? 0.4f : 1.2f);
+                yield return Wait(1.2f);
             }
             else
             {
                 hud.ShowAction("맞혔다 — 상대 촛불 하나가 꺼졌다");
                 StartCoroutine(table.Flash(table.Layout.OpponentHead.position + Vector3.back * 0.2f, new Color(1f, 0.8f, 0.5f), 3f, 0.35f));
-                if (!fatal)
-                {
-                    StartCoroutine(opponentView.Recoil());
-                }
-
+                StartCoroutine(opponentView.Recoil());
                 yield return new WaitForSeconds(0.25f);
                 yield return table.ExtinguishCandle(Seat.Opponent);
                 UpdateCounts();
@@ -663,30 +654,55 @@ namespace LastGamble.Game
             }
         }
 
-        /// <summary>마지막 촛불이 꺼졌다. 내가 지면 테이블 위로 쓰러지고 암전, 상대가 지면 앞으로 쓰러진다.</summary>
-        private IEnumerator Defeat(Seat loser)
+        /// <summary>
+        /// 마지막 촛불이 꺼졌다: 총성과 동시에 바로 쓰러진다 (머뭇거림 없이). 내가 지면 테이블 위로 쓰러지고 암전,
+        /// 상대가 지면 의자 뒤로 털썩 젖혀진다. 촛불은 쓰러지는 동안 함께 꺼진다.
+        /// </summary>
+        private IEnumerator Die(Seat loser)
         {
             if (loser == Seat.Player)
             {
                 Step?.Invoke("PlayerDown");
                 hud.SetVisible(false);
-                if (cameraDirector != null)
+                StartCoroutine(table.ExtinguishCandle(Seat.Player));
+                if (audioDirector != null)
                 {
-                    yield return cameraDirector.FallOnTable(1.6f);
+                    audioDirector.Muffle(4.5f);
                 }
 
                 if (fader != null)
                 {
-                    fader.SetColor(Color.black);
-                    yield return fader.FadeTo(1f, 1.2f);
+                    fader.SetColor(Color.white);
+                    fader.SetAlpha(0.85f); // 총구 불빛
                 }
 
-                yield return new WaitForSeconds(0.6f);
+                if (cameraDirector != null)
+                {
+                    StartCoroutine(cameraDirector.FallOnTable(0.55f));
+                }
+
+                if (fader != null)
+                {
+                    yield return fader.FadeTo(0f, 0.12f);
+                    fader.SetColor(Color.black);
+                    yield return new WaitForSeconds(0.5f);
+                    yield return fader.FadeTo(1f, 0.9f);
+                }
+                else
+                {
+                    yield return new WaitForSeconds(1.5f);
+                }
+
+                yield return new WaitForSeconds(0.4f);
             }
             else
             {
                 Step?.Invoke("OpponentDown");
+                StartCoroutine(table.Flash(table.Layout.OpponentHead.position + Vector3.back * 0.2f, new Color(1f, 0.8f, 0.5f), 3f, 0.35f));
+                StartCoroutine(table.ExtinguishCandle(Seat.Opponent));
                 yield return opponentView.Slump();
+                UpdateCounts();
+                StartCoroutine(table.Revolver.Lower(0.6f));
                 yield return Wait(0.6f);
             }
         }
@@ -784,7 +800,7 @@ namespace LastGamble.Game
                     break;
 
                 default:
-                    hud.ShowAction(who + ": 각성제 — 방아쇠를 한 번 더 당긴다");
+                    hud.ShowAction(who + ": 각성제를 마셨다 — 방아쇠를 한 번 더 당긴다");
                     yield return table.UseItem(use.Seat, use.Item);
                     break;
             }
@@ -915,42 +931,16 @@ namespace LastGamble.Game
             }
         }
 
+        /// <summary>쇼다운 결과는 짧게 (플레이테스트 2차 의견: "내 패/상대 패" 줄은 지움 — 카드는 테이블에 보인다).</summary>
         private static string DescribeShowdown(HandState hand)
         {
             HandResult result = hand.Result;
-            var builder = new StringBuilder();
-            builder.Append("내 패: ").AppendLine(DescribeHand(result.PlayerHand.Value, hand.GetHoleCards(Seat.Player), hand.Community));
-            builder.Append("상대 패: ").AppendLine(DescribeHand(result.OpponentHand.Value, hand.GetHoleCards(Seat.Opponent), hand.Community));
             if (result.IsSplit)
             {
-                builder.Append("무승부 · 건 총알을 돌려받는다 (발사 없음)");
-            }
-            else if (result.Winner == Seat.Player)
-            {
-                builder.Append("이겼다 · 걸린 총알 ").Append(result.Pot).Append("발을 가져오고 쏜다");
-            }
-            else
-            {
-                builder.Append("졌다 · 상대가 걸린 총알 ").Append(result.Pot).Append("발을 가져가고 쏜다");
+                return "무승부";
             }
 
-            return builder.ToString();
-        }
-
-        private static string DescribeHand(HandValue value, IReadOnlyList<Card> hole, Card community)
-        {
-            string text = value.Rank.ToKoreanName() + " (합 " + value.Sum + ")";
-            var cards = new[] { hole[0], hole[1], community };
-            for (int i = 0; i < cards.Length; i++)
-            {
-                if (cards[i].IsReaper)
-                {
-                    CardFace face = value.Faces[i];
-                    text += " · 사신 카드=" + (face.Color == CardColor.White ? "흰 " : "검 ") + face.Number;
-                }
-            }
-
-            return text;
+            return result.Winner == Seat.Player ? "이겼다" : "졌다";
         }
 
         private WaitForSeconds Wait(float seconds)

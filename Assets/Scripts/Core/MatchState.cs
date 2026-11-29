@@ -74,6 +74,7 @@ namespace LastGamble.Core
         private readonly Func<Deck> _deckFactory;
         private readonly ItemConfig _itemConfig;
         private readonly List<ItemGrant> _lastGrants = new List<ItemGrant>(2);
+        private readonly int[] _consecutiveFolds = new int[2];
 
         public MatchState(MatchConfig config, IRandom random)
             : this(config, random, null, null)
@@ -111,6 +112,19 @@ namespace LastGamble.Core
 
         /// <summary>마지막 판 시작 때 받은 아이템 (연출용).</summary>
         public IReadOnlyList<ItemGrant> LastGrants => _lastGrants;
+
+        /// <summary>이 자리가 지금까지 연속으로 포기한 판 수 (포기하지 않은 판이 나오면 0).</summary>
+        public int GetConsecutiveFolds(Seat seat)
+        {
+            return _consecutiveFolds[(int)seat];
+        }
+
+        /// <summary>다음 판에 이 자리가 포기할 수 있는지 (RuleConfig.MaxConsecutiveFolds판 연속 포기했으면 못 한다).</summary>
+        public bool CanFoldNextHand(Seat seat)
+        {
+            int limit = Config.Rules.MaxConsecutiveFolds;
+            return limit <= 0 || _consecutiveFolds[(int)seat] < limit;
+        }
 
         /// <summary>순서 정하기 결과 (아직 안 했으면 null).</summary>
         public TurnOrderResult Order { get; private set; }
@@ -188,6 +202,15 @@ namespace LastGamble.Core
                 throw new InvalidOperationException("이미 끝난 승부다: " + Outcome);
             }
 
+            // 연속 포기 횟수: 지난 판에 포기했으면 +1, 아니면 0부터 다시
+            if (CurrentHand != null)
+            {
+                foreach (Seat seat in new[] { Seat.Player, Seat.Opponent })
+                {
+                    _consecutiveFolds[(int)seat] = CurrentHand.Result.FoldedBy == seat ? _consecutiveFolds[(int)seat] + 1 : 0;
+                }
+            }
+
             HandsStarted++;
             _lastGrants.Clear();
             if (Items != null)
@@ -200,7 +223,8 @@ namespace LastGamble.Core
                 }
             }
 
-            CurrentHand = new HandState(GetFirstSeatForHand(HandsStarted), Candles, Bullets, _deckFactory(), Config.CommunityAfterSecondBetting, Items, Config.Rules);
+            var foldAllowed = new[] { CanFoldNextHand(Seat.Player), CanFoldNextHand(Seat.Opponent) };
+            CurrentHand = new HandState(GetFirstSeatForHand(HandsStarted), Candles, Bullets, _deckFactory(), Config.CommunityAfterSecondBetting, Items, Config.Rules, foldAllowed);
             return CurrentHand;
         }
     }

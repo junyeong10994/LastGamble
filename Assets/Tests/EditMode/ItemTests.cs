@@ -61,7 +61,7 @@ namespace LastGamble.Tests
             Assert.That(config.CigaretteChance, Is.EqualTo(0.3).Within(1e-9));
             Assert.That(config.StimulantChance, Is.EqualTo(0.5).Within(1e-9));
             Assert.That(config.LighterChance, Is.EqualTo(0.2).Within(1e-9));
-            Assert.That(config.MaxHeld, Is.EqualTo(2));
+            Assert.That(config.MaxHeld, Is.EqualTo(3));
         }
 
         [Test]
@@ -81,15 +81,16 @@ namespace LastGamble.Tests
         }
 
         [Test]
-        public void Inventory_Default_HoldsTwo_ThirdIsNotKept()
+        public void Inventory_Default_HoldsThree_FourthIsNotKept()
         {
             var inventory = new ItemInventory();
 
             Assert.That(inventory.TryAdd(P, ItemType.Cigarette), Is.True);
             Assert.That(inventory.TryAdd(P, ItemType.Stimulant), Is.True);
+            Assert.That(inventory.TryAdd(P, ItemType.Stimulant), Is.True);
             Assert.That(inventory.IsFull(P), Is.True);
             Assert.That(inventory.TryAdd(P, ItemType.Lighter), Is.False);
-            Assert.That(inventory.Get(P), Is.EqualTo(new[] { ItemType.Cigarette, ItemType.Stimulant }));
+            Assert.That(inventory.Get(P), Is.EqualTo(new[] { ItemType.Cigarette, ItemType.Stimulant, ItemType.Stimulant }));
         }
 
         [Test]
@@ -117,20 +118,20 @@ namespace LastGamble.Tests
         }
 
         [Test]
-        public void EveryMatch_FromPlayer2_EachHandBothGetOneItem_UpToTwoSlots()
+        public void EveryMatch_FromPlayer2_EachHandBothGetOneItem_UpToThreeSlots()
         {
             var match = new MatchState(MatchConfig.For(OpponentId.Player2), new GameRandom(4));
             match.DecideTurnOrder();
 
-            for (int hand = 1; hand <= 4; hand++)
+            for (int hand = 1; hand <= 5; hand++)
             {
                 HandState state = match.StartNextHand();
                 Assert.That(match.LastGrants.Count, Is.EqualTo(2));
-                Assert.That(match.Items.Get(P).Count, Is.EqualTo(Math.Min(hand, 2)));
-                Assert.That(match.Items.Get(O).Count, Is.EqualTo(Math.Min(hand, 2)));
+                Assert.That(match.Items.Get(P).Count, Is.EqualTo(Math.Min(hand, 3)));
+                Assert.That(match.Items.Get(O).Count, Is.EqualTo(Math.Min(hand, 3)));
                 foreach (ItemGrant grant in match.LastGrants)
                 {
-                    Assert.That(grant.Kept, Is.EqualTo(hand <= 2));
+                    Assert.That(grant.Kept, Is.EqualTo(hand <= 3));
                 }
 
                 state.Advance();

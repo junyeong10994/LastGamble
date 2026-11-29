@@ -15,4 +15,4 @@ MonoBehaviour:
   cigarette: 0.3
   stimulant: 0.5
   lighter: 0.2
-  maxHeld: 2
+  maxHeld: 3

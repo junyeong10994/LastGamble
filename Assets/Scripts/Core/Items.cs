@@ -55,7 +55,7 @@ namespace LastGamble.Core
     }
 
     /// <summary>
-    /// 아이템 지급 확률과 보유 한도 (CLAUDE.md 4-8: 담배 30%, 각성제 50%, 라이터 20%, 칸 2개).
+    /// 아이템 지급 확률과 보유 한도 (CLAUDE.md 4-8: 담배 30%, 각성제 50%, 라이터 20%, 칸 3개).
     /// 칸이 꽉 찼을 때 새로 받으면 가진 것과 바꾸거나 받지 않는다.
     /// </summary>
     public sealed class ItemConfig
@@ -63,7 +63,8 @@ namespace LastGamble.Core
         /// <summary>보유 한도 없음 (설정용).</summary>
         public const int Unlimited = 0;
 
-        public const int DefaultMaxHeld = 2;
+        /// <summary>아이템 칸 (플레이 후 2 → 3).</summary>
+        public const int DefaultMaxHeld = 3;
 
         /// <param name="maxHeld">보유 한도. 0이면 제한 없음.</param>
         public ItemConfig(double cigaretteWeight, double stimulantWeight, double lighterWeight, int maxHeld = DefaultMaxHeld)

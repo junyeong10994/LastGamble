@@ -33,10 +33,12 @@ namespace LastGamble.Data
         [Header("포기")]
         [Tooltip("상대가 포기했을 때 이긴 쪽이 쏠 수 있는 최대 장전 수 (쏠지 말지는 이긴 쪽이 고른다). 0 = 포기하면 발사 없음")]
         [SerializeField, Range(0, 6)] private int foldShotMaxLoad = RuleConfig.DefaultFoldShotMaxLoad;
+        [Tooltip("연속으로 포기할 수 있는 판 수 (2 = 세 판 연속 포기 불가). 0 = 제한 없음")]
+        [SerializeField, Min(0)] private int maxConsecutiveFolds = RuleConfig.DefaultMaxConsecutiveFolds;
 
         public RuleConfig ToConfig()
         {
-            return new RuleConfig(playerCandles, opponentCandles, reaperCandles, startingBullets, bulletsPerHand, bulletsAfterFold, maxRaisesPerRound, foldShotMaxLoad);
+            return new RuleConfig(playerCandles, opponentCandles, reaperCandles, startingBullets, bulletsPerHand, bulletsAfterFold, maxRaisesPerRound, foldShotMaxLoad, maxConsecutiveFolds);
         }
     }
 }

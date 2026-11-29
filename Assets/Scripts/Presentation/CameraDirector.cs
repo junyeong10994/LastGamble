@@ -126,7 +126,10 @@ namespace LastGamble.Presentation
             transform.SetPositionAndRotation(_seatPosition, _seatRotation);
         }
 
-        /// <summary>마지막 촛불이 꺼졌다: 시점이 옆으로 기울며 테이블 위로 쓰러진다 (그다음 암전은 부르는 쪽에서).</summary>
+        /// <summary>
+        /// 마지막 촛불이 꺼졌다: 맞는 순간 머뭇거림 없이 시점이 옆으로 기울며 테이블 위로 털썩 쓰러진다 (그다음 암전은 부르는 쪽에서).
+        /// 플레이테스트 2차 의견으로 처음의 천천히 기우는 구간을 없앴다.
+        /// </summary>
         public IEnumerator FallOnTable(float duration)
         {
             Vector3 from = transform.position;
@@ -138,10 +141,19 @@ namespace LastGamble.Presentation
             {
                 elapsed += Time.deltaTime;
                 float k = Mathf.Clamp01(elapsed / duration);
-                // 처음엔 천천히 기울다가 힘이 빠지듯 털썩
-                float e = k < 0.55f ? 0.35f * (k / 0.55f) * (k / 0.55f) : 0.35f + 0.65f * (1f - Mathf.Pow(1f - (k - 0.55f) / 0.45f, 2f));
-                float bounce = k > 0.9f ? Mathf.Sin((k - 0.9f) / 0.1f * Mathf.PI) * 0.012f : 0f;
-                transform.SetPositionAndRotation(Vector3.Lerp(from, to, e) + Vector3.up * bounce, Quaternion.Slerp(fromRotation, toRotation, e));
+                // 힘이 빠지듯 바로 떨어진다 (중력처럼 점점 빨라지다 테이블에 부딪힘)
+                float e = k * k;
+                transform.SetPositionAndRotation(Vector3.Lerp(from, to, e), Quaternion.Slerp(fromRotation, toRotation, e));
+                yield return null;
+            }
+
+            // 테이블에 부딪혀 살짝 튄다
+            float bounceTime = 0f;
+            while (bounceTime < 0.14f)
+            {
+                bounceTime += Time.deltaTime;
+                float bounce = Mathf.Sin(Mathf.Clamp01(bounceTime / 0.14f) * Mathf.PI) * 0.012f;
+                transform.SetPositionAndRotation(to + Vector3.up * bounce, toRotation);
                 yield return null;
             }
 

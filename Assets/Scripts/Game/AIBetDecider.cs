@@ -74,7 +74,7 @@ namespace LastGamble.Game
 
         /// <summary>
         /// 이겨서 쏠 때: 성향대로 장전 수를 고르고, 장전이 3발 이상이면 각성제를 쓴다 (CLAUDE.md 5-2, 5-3).
-        /// 상대가 포기했으면 1발로 쏠지 말지만 고른다.
+        /// 상대가 포기했으면 최대 2발로 쏠지 말지 고른다.
         /// </summary>
         public IEnumerator ChooseShot(ShotContext context, Action<ShotChoice> onChosen)
         {
@@ -84,7 +84,7 @@ namespace LastGamble.Game
             ShotChoice choice;
             if (context.IsFoldShot)
             {
-                // 상대가 포기했다: 1발을 써도 남길 총알이 남으면 쏜다 (CLAUDE.md 5-2)
+                // 상대가 포기했다: 남길 총알을 빼고 최대 2발까지 넣는다 (CLAUDE.md 5-2)
                 int foldLoad = AIBrain.ChooseFoldShot(context.Bullets, context.MaxLoad, context.TargetCandles, personality);
                 choice = foldLoad > 0 ? new ShotChoice(foldLoad, false) : ShotChoice.Decline;
             }

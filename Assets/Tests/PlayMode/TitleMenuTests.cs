@@ -59,8 +59,17 @@ namespace LastGamble.Tests
             title.OpenGuide();
             yield return null;
             Assert.That(guide.IsOpen, Is.True);
-            Assert.That(guide.PageCount, Is.GreaterThanOrEqualTo(8), "게임 설명 쪽 수");
+            Assert.That(guide.PageCount, Is.GreaterThanOrEqualTo(13), "게임 설명 쪽 수 (족보 예시 포함)");
             Capture(captureDir, "title-guide");
+
+            // 족보·승패 순서·예시 쪽 (글이 넘치지 않는지 캡처로 확인)
+            for (int page = 7; page <= 10; page++)
+            {
+                guide.ShowPage(page);
+                yield return null;
+                Capture(captureDir, "title-guide-p" + (page + 1));
+            }
+
             guide.Close();
             yield return null;
 

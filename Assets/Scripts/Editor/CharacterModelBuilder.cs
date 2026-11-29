@@ -181,6 +181,7 @@ namespace LastGamble.EditorTools
             BuildNeckAndHead(kit, root, SeatedHead, kind == CharacterKind.Player2 ? new Vector3(4f, 0f, -7f) : kind == CharacterKind.Player3 ? new Vector3(-3f, 6f, 3f) : new Vector3(6f, -4f, 0f));
 
             // 팔: 어깨 → 팔꿈치 → 테이블 레일 위 → 펠트 위의 손
+            // 플레이테스트 2차 의견 (손이 책상을 뚫음): 손을 펠트(0.768)보다 1.5cm 위, 팔뚝을 레일 꼭대기(0.826)보다 위로 올렸다
             float sleeveRadius = kind == CharacterKind.Player3 ? 0.056f : 0.047f;
             for (int side = -1; side <= 1; side += 2)
             {
@@ -189,13 +190,13 @@ namespace LastGamble.EditorTools
                 {
                     new Vector3(side * 0.19f * w, S(1.25f), 0.06f),
                     new Vector3(side * 0.228f * w, S(1.08f), 0.1f),
-                    new Vector3(side * 0.24f * w, 0.9f, 0.2f),
-                    new Vector3(side * 0.205f, 0.876f, 0.33f),
-                    new Vector3(side * 0.17f, 0.866f, 0.45f),
+                    new Vector3(side * 0.24f * w, 0.905f, 0.2f),
+                    new Vector3(side * 0.205f, 0.886f, 0.33f),
+                    new Vector3(side * 0.17f, 0.878f, 0.45f),
                 };
                 var radii = new List<float> { sleeveRadius * 1.05f, sleeveRadius, sleeveRadius * 0.92f, sleeveRadius * 0.82f, sleeveRadius * 0.74f };
                 MeshKit.Place("Arm" + label, root, Save(MeshKit.Tube("Arm" + label, path, radii, 10, true, true), kind, "Arm" + label), kit.Sleeve, Vector3.zero);
-                BuildHand(kit, root, "Hand" + label, new Vector3(side * 0.16f, 0.79f, 0.53f), side * 8f, kind == CharacterKind.Player4 ? 1.12f : 1f, kind == CharacterKind.Player4 && side > 0);
+                BuildHand(kit, root, "Hand" + label, new Vector3(side * 0.16f, 0.8f, 0.53f), side * 8f, kind == CharacterKind.Player4 ? 1.12f : 1f, kind == CharacterKind.Player4 && side > 0);
             }
 
             BuildSeatedLegs(kit, root);
@@ -549,17 +550,18 @@ namespace LastGamble.EditorTools
             for (int side = -1; side <= 1; side += 2)
             {
                 string label = side < 0 ? "L" : "R";
+                // 넓은 소매가 레일을 뚫지 않도록 끝을 레일 꼭대기(0.826)보다 위로 (플레이테스트 2차 의견)
                 var path = new List<Vector3>
                 {
                     new Vector3(side * 0.2f * w, S(1.25f), 0.06f),
                     new Vector3(side * 0.25f * w, S(1.06f), 0.11f),
-                    new Vector3(side * 0.26f * w, 0.9f, 0.22f),
-                    new Vector3(side * 0.22f, 0.885f, 0.34f),
-                    new Vector3(side * 0.19f, 0.875f, 0.44f),
+                    new Vector3(side * 0.26f * w, 0.93f, 0.22f),
+                    new Vector3(side * 0.22f, 0.915f, 0.34f),
+                    new Vector3(side * 0.19f, 0.908f, 0.44f),
                 };
                 var radii = new List<float> { 0.06f, 0.058f, 0.062f, 0.07f, 0.078f };
                 MeshKit.Place("Sleeve" + label, root, Save(MeshKit.Tube("Sleeve" + label, path, radii, 10, true, false), CharacterKind.Reaper, "SeatedSleeve" + label), kit.Sleeve, Vector3.zero);
-                BuildHand(kit, root, "Hand" + label, new Vector3(side * 0.17f, 0.785f, 0.53f), side * 10f, 1.25f, false);
+                BuildHand(kit, root, "Hand" + label, new Vector3(side * 0.17f, 0.8f, 0.53f), side * 10f, 1.25f, false);
             }
         }
 
