@@ -35,7 +35,7 @@ namespace LastGamble.Tests
 
         [UnityTest]
         [Timeout(300000)]
-        public IEnumerator Capture_Table([Values(OpponentId.Player3, OpponentId.Reaper)] OpponentId opponent)
+        public IEnumerator Capture_Table([Values(OpponentId.Player2, OpponentId.Player3, OpponentId.Player4, OpponentId.Reaper)] OpponentId opponent)
         {
             string directory = CaptureUtil.GetCommandLineArg("-captureDir") ?? "Temp/Preview";
             GameFlowManager.Test = new GameFlowManager.TestOptions { AutoPlay = true, Seed = 11, Pace = 0.5f, StartAt = opponent };

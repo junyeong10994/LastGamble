@@ -79,11 +79,14 @@ namespace LastGamble.EditorTools
             return light;
         }
 
-        /// <summary>Assets/Art/Models/{name}.prefab가 있으면 그것을 쓴다 (모델 교체용).</summary>
+        /// <summary>
+        /// 교체용 모델 프리팹이 있으면 그것을 쓴다: 최종 에셋(Assets/LastGambleArt/Prefabs/{name}.prefab, DEVLOG 19)을 먼저,
+        /// 없으면 Assets/Art/Models/{name}.prefab. 둘 다 없으면 null (코드로 만든 모델을 쓴다).
+        /// </summary>
         public static GameObject InstantiateOverride(string name, Transform parent)
         {
-            string path = "Assets/Art/Models/" + name + ".prefab";
-            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(LastGambleArtSetup.PrefabDir + "/" + name + ".prefab")
+                ?? AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Art/Models/" + name + ".prefab");
             if (prefab == null)
             {
                 return null;
