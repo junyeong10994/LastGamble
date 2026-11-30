@@ -5,7 +5,6 @@ using LastGamble.UI;
 
 namespace LastGamble.Game
 {
-    /// <summary>주인공: 베팅·아이템 버튼으로 결정한다. 아이템 칸이 꽉 찼을 때는 바꾸기/받지 않기, 이겼을 때는 장전 버튼.</summary>
     public sealed class HumanBetDecider : IBetDecider
     {
         private readonly BettingUI _ui;

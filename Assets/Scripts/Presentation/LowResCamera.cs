@@ -4,11 +4,6 @@ using UnityEngine.UI;
 
 namespace LastGamble.Presentation
 {
-    /// <summary>
-    /// 로파이 렌더링 (CLAUDE.md 6-1): 게임 카메라를 저해상도 RenderTexture에 그리고, 화면 전체 RawImage로 확대해 보여 준다 (Point 필터).
-    /// UI는 오버레이 캔버스라 원래 해상도로 선명하게 그려진다.
-    /// 화면에 직접 그리는 카메라(outputCamera)는 아무것도 비추지 않고 검게 지우기만 한다.
-    /// </summary>
     [RequireComponent(typeof(Camera))]
     public sealed class LowResCamera : MonoBehaviour
     {
@@ -75,7 +70,6 @@ namespace LastGamble.Presentation
             }
         }
 
-        /// <summary>지금 바로 저해상도 화면을 다시 그린다 (캡처용). aspect를 주면 그 비율로 그린다.</summary>
         public void RenderNow(float aspect = 0f)
         {
             if (_camera == null)

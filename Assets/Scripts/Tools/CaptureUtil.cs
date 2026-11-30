@@ -9,10 +9,6 @@ using Object = UnityEngine.Object;
 
 namespace LastGamble.Tools
 {
-    /// <summary>
-    /// 카메라 화면(UI 포함)을 PNG로 저장한다. 배치 모드 검증과 보고서용 스크린샷에 쓴다.
-    /// 오버레이 캔버스는 찍는 동안만 카메라 캔버스로 바꾸고 다시 되돌린다.
-    /// </summary>
     public static class CaptureUtil
     {
         public static void Capture(Camera camera, string path, int width = 1600, int height = 900)
@@ -22,7 +18,6 @@ namespace LastGamble.Tools
                 throw new InvalidOperationException("캡처할 카메라가 없다.");
             }
 
-            // 로파이 렌더링 중이면 플레이어가 보는 그대로(저해상도 화면 + UI)를 찍는다
             var lowRes = camera.GetComponent<LastGamble.Presentation.LowResCamera>();
             if (lowRes != null && lowRes.LowResEnabled && lowRes.OutputCamera != null)
             {
@@ -45,7 +40,7 @@ namespace LastGamble.Tools
                 restore.Add((canvas, canvas.renderMode, canvas.worldCamera, canvas.planeDistance));
                 canvas.renderMode = RenderMode.ScreenSpaceCamera;
                 canvas.worldCamera = camera;
-                canvas.planeDistance = camera.nearClipPlane + 0.01f; // 가까운 물체에 가려지지 않게
+                canvas.planeDistance = camera.nearClipPlane + 0.01f;
                 var fonts = canvas.GetComponent<KoreanFontApplier>();
                 if (fonts != null && !Application.isPlaying)
                 {
@@ -110,7 +105,6 @@ namespace LastGamble.Tools
             }
         }
 
-        /// <summary>명령줄 인수 값 (예: -captureDir C:\shots).</summary>
         public static string GetCommandLineArg(string name)
         {
             string[] args = Environment.GetCommandLineArgs();

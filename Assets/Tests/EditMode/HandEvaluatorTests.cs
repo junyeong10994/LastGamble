@@ -8,7 +8,7 @@ namespace LastGamble.Tests
 {
     public class HandEvaluatorTests
     {
-        private const int TotalCombinations = 1540; // C(22, 3)
+        private const int TotalCombinations = 1540;
 
         private static Card W(int number) => Card.White(number);
 
@@ -16,9 +16,6 @@ namespace LastGamble.Tests
 
         private static Card R(int index = 0) => Card.Reaper(index);
 
-        // ---------------------------------------------------------------
-        // CLAUDE.md 4-7: 22장에서 3장을 뽑는 1,540가지 조합 전체의 족보 개수
-        // ---------------------------------------------------------------
 
         [TestCase(HandRank.Trips, 40)]
         [TestCase(HandRank.StraightFlush, 84)]
@@ -53,9 +50,6 @@ namespace LastGamble.Tests
             Assert.That(total, Is.EqualTo(TotalCombinations));
         }
 
-        // ---------------------------------------------------------------
-        // 사신 카드 없는 기본 족보
-        // ---------------------------------------------------------------
 
         [Test]
         public void ConsecutiveSameColor_IsStraightFlush()
@@ -104,7 +98,6 @@ namespace LastGamble.Tests
         [Test]
         public void Straight_DoesNotWrapAround()
         {
-            // 9-10-1은 행렬이 아니다
             Assert.That(HandEvaluator.Evaluate(W(9), B(10), W(1)).Rank, Is.EqualTo(HandRank.None));
             Assert.That(HandEvaluator.Evaluate(W(9), W(10), W(1)).Rank, Is.EqualTo(HandRank.Flush));
             Assert.That(HandEvaluator.Evaluate(B(10), W(1), B(2)).Rank, Is.EqualTo(HandRank.None));
@@ -121,9 +114,6 @@ namespace LastGamble.Tests
             Assert.That(b.Sum, Is.EqualTo(a.Sum));
         }
 
-        // ---------------------------------------------------------------
-        // 사신 카드 (와일드): (족보, 합)이 가장 높은 경우로 판정
-        // ---------------------------------------------------------------
 
         [Test]
         public void Reaper_WithPair_MakesTrips()
@@ -150,7 +140,6 @@ namespace LastGamble.Tests
         [Test]
         public void Reaper_ExtendsRunUpward_ForHigherSum()
         {
-            // W3 W4 + 사신 → W2(합 9)가 아니라 W5(합 12)
             HandValue value = HandEvaluator.Evaluate(W(3), W(4), R());
 
             Assert.That(value.Rank, Is.EqualTo(HandRank.StraightFlush));
@@ -189,7 +178,6 @@ namespace LastGamble.Tests
         [Test]
         public void Reaper_SameColorFarApart_IsFlushWithTen()
         {
-            // 동색(2) > 쌍(1). 사신은 같은 색 10으로 대입돼 합이 최대.
             HandValue value = HandEvaluator.Evaluate(W(1), W(7), R());
 
             Assert.That(value.Rank, Is.EqualTo(HandRank.Flush));
@@ -208,16 +196,12 @@ namespace LastGamble.Tests
         [Test]
         public void Reaper_MayCopyCardAlreadyInHand()
         {
-            // 사신 카드는 이미 나온 카드(W10, B10)와 같은 숫자·색이어도 된다
             HandValue value = HandEvaluator.Evaluate(W(10), B(10), R());
 
             Assert.That(value.Rank, Is.EqualTo(HandRank.Trips));
             Assert.That(value.Sum, Is.EqualTo(30));
         }
 
-        // ---------------------------------------------------------------
-        // 비교와 동점 처리
-        // ---------------------------------------------------------------
 
         [Test]
         public void RankOrder_IsTripsStraightFlushStraightFlushPairNone()
@@ -232,8 +216,8 @@ namespace LastGamble.Tests
         [Test]
         public void HigherRank_Wins_RegardlessOfSum()
         {
-            HandValue lowFlush = HandEvaluator.Evaluate(W(1), W(3), W(5));   // 동색, 합 9
-            HandValue highPair = HandEvaluator.Evaluate(W(10), B(10), W(9)); // 쌍, 합 29
+            HandValue lowFlush = HandEvaluator.Evaluate(W(1), W(3), W(5));
+            HandValue highPair = HandEvaluator.Evaluate(W(10), B(10), W(9));
 
             Assert.That(HandEvaluator.Compare(lowFlush, highPair), Is.GreaterThan(0));
             Assert.That(lowFlush > highPair, Is.True);
@@ -261,16 +245,12 @@ namespace LastGamble.Tests
         [Test]
         public void TieBreak_UsesSubstitutedReaperNumber()
         {
-            // 사신 + W1 + B7 = 쌍(7), 합 15  vs  W7 + B7 + W1 = 쌍(7), 합 15 → 동점
             HandValue withReaper = HandEvaluator.Evaluate(R(), W(1), B(7));
             HandValue natural = HandEvaluator.Evaluate(W(7), B(7), Card.Black(1));
 
             Assert.That(HandEvaluator.Compare(withReaper, natural), Is.EqualTo(0));
         }
 
-        // ---------------------------------------------------------------
-        // 잘못된 입력
-        // ---------------------------------------------------------------
 
         [Test]
         public void DuplicateCard_Throws()

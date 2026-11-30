@@ -2,11 +2,6 @@ using System;
 
 namespace LastGamble.Core
 {
-    /// <summary>
-    /// 양쪽이 가진 총알과 판에 걸린 총알 (총알 = 판돈, CLAUDE.md 4-2, 4-5).
-    /// 베팅하면 자리 → 판돈으로 옮겨지고, 판이 끝나면 승자가 전부 가져가거나(포기·쇼다운) 각자 돌려받는다(무승부).
-    /// 리볼버에 넣은 총알은 발사 뒤 사라진다(Spend). 판이 끝날 때마다 새 총알을 받는다(Grant).
-    /// </summary>
     public sealed class BulletLedger
     {
         private readonly int[] _held = new int[2];
@@ -23,22 +18,18 @@ namespace LastGamble.Core
             _held[(int)Seat.Opponent] = opponentBullets;
         }
 
-        /// <summary>판에 걸린 총알.</summary>
         public int Pot { get; private set; }
 
-        /// <summary>이 자리 앞에 남은 총알 (베팅에 쓸 수 있는 것).</summary>
         public int Get(Seat seat)
         {
             return _held[(int)seat];
         }
 
-        /// <summary>이번 판에 이 자리가 건 총알. 정산하면 0이 된다.</summary>
         public int GetCommitted(Seat seat)
         {
             return _committed[(int)seat];
         }
 
-        /// <summary>이 자리의 총알을 판에 건다.</summary>
         public void Bet(Seat seat, int amount)
         {
             if (amount <= 0)
@@ -56,7 +47,6 @@ namespace LastGamble.Core
             Pot += amount;
         }
 
-        /// <summary>판에 걸린 총알 전부를 승자에게 준다. 가져간 수를 돌려준다.</summary>
         public int AwardPot(Seat winner)
         {
             int won = Pot;
@@ -65,7 +55,6 @@ namespace LastGamble.Core
             return won;
         }
 
-        /// <summary>무승부: 각자 건 총알을 그대로 돌려받는다.</summary>
         public void ReturnPot()
         {
             _held[0] += _committed[0];
@@ -73,7 +62,6 @@ namespace LastGamble.Core
             ClearPot();
         }
 
-        /// <summary>리볼버에 넣는다: 가진 총알에서 빠지고, 발사 뒤 사라진다.</summary>
         public void Spend(Seat seat, int amount)
         {
             if (amount < 0 || amount > _held[(int)seat])
@@ -84,7 +72,6 @@ namespace LastGamble.Core
             _held[(int)seat] -= amount;
         }
 
-        /// <summary>판 종료 지급 등: 새 총알을 받는다.</summary>
         public void Grant(Seat seat, int amount)
         {
             if (amount < 0)

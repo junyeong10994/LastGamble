@@ -29,7 +29,6 @@ namespace LastGamble.Tests
         [Test]
         public void ReaperDrawn_HolderWins_AndBecomesSecond()
         {
-            // 사신 카드를 뽑은 쪽이 무조건 이긴다 → 유리한 후를 가져간다 (상대 숫자와 상관없이)
             TurnOrderResult playerReaper = TurnOrder.Decide(Scripted(Draw(Card.Reaper(), Card.White(10))));
             TurnOrderResult opponentReaper = TurnOrder.Decide(Scripted(Draw(Card.Black(1), Card.Reaper(1))));
 
@@ -117,7 +116,6 @@ namespace LastGamble.Tests
                 Assert.That(result.First, Is.EqualTo(expectedFirst), "seed " + seed);
             }
 
-            // 한쪽만 사신 카드일 확률 = 2 × (2/22) × (20/21) ≈ 17%
             Assert.That(reaperWins, Is.InRange(25, 80));
         }
 

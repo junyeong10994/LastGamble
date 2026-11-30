@@ -7,11 +7,6 @@ using UnityEngine.UI;
 
 namespace LastGamble.UI
 {
-    /// <summary>
-    /// 쇼다운에서 이겼을 때 장전 수를 고르는 버튼 (CLAUDE.md 4-9, 6-4): 1발 ~ 6발 (가진 총알까지만), 버튼마다 맞을 확률.
-    /// 각성제를 가지고 있으면 켜고 끌 수 있다 (켜면 방아쇠 +1, 확률이 바뀐다). 장전 수 버튼을 누르면 곧바로 쏜다.
-    /// 상대가 포기했을 때는 "1발 쏘기 / 2발 쏘기 / 안 쏜다"만 보인다 (각성제 없음).
-    /// </summary>
     public sealed class FireUI : MonoBehaviour
     {
         [SerializeField] private GameObject panel;
@@ -37,7 +32,6 @@ namespace LastGamble.UI
 
         public bool IsShown => panel != null && panel.activeSelf;
 
-        /// <summary>상대가 포기해서 쏠지 고르는 중인지 (테스트용).</summary>
         public bool IsFoldShot => _foldShot;
 
         private void Awake()
@@ -81,9 +75,6 @@ namespace LastGamble.UI
             }
         }
 
-        /// <summary>
-        /// 상대가 포기했을 때: "N발 쏘기"(최대 maxLoad발, 기본 2발) 또는 "안 쏜다"를 고를 때까지 기다린다. 쏘지 않으면 Load 0.
-        /// </summary>
         public IEnumerator WaitForFoldShot(int maxLoad, int bullets, int targetCandles, Action<ShotChoice> onChosen)
         {
             ShowFoldShot(maxLoad, bullets, targetCandles);
@@ -97,7 +88,6 @@ namespace LastGamble.UI
             onChosen(_chosenLoad.Value > 0 ? new ShotChoice(_chosenLoad.Value, false) : ShotChoice.Decline);
         }
 
-        /// <summary>포기한 상대를 쏠지 고르는 버튼을 보여 준다 (테스트·미리보기용으로 따로 부를 수 있다).</summary>
         public void ShowFoldShot(int maxLoad, int bullets, int targetCandles)
         {
             CachePositions();
@@ -111,7 +101,6 @@ namespace LastGamble.UI
             Refresh();
         }
 
-        /// <summary>쏘지 않기 (버튼·테스트).</summary>
         public void Decline()
         {
             if (IsShown && _foldShot)
@@ -120,7 +109,6 @@ namespace LastGamble.UI
             }
         }
 
-        /// <summary>장전 수 버튼을 누를 때까지 기다린다.</summary>
         public IEnumerator WaitForChoice(int maxLoad, int bullets, bool canUseStimulant, int targetCandles, Action<ShotChoice> onChosen)
         {
             Show(maxLoad, bullets, canUseStimulant, targetCandles);
@@ -134,7 +122,6 @@ namespace LastGamble.UI
             onChosen(new ShotChoice(_chosenLoad.Value, _stimulant && _canStimulant));
         }
 
-        /// <summary>버튼을 보여 준다 (테스트·미리보기용으로 따로 부를 수 있다).</summary>
         public void Show(int maxLoad, int bullets, bool canUseStimulant, int targetCandles)
         {
             CachePositions();
@@ -156,7 +143,6 @@ namespace LastGamble.UI
             }
         }
 
-        /// <summary>장전 수를 고른다 (버튼·테스트).</summary>
         public void Choose(int load)
         {
             if (IsShown && load >= 1 && load <= _maxLoad)
@@ -184,7 +170,6 @@ namespace LastGamble.UI
                     : "이겼다 · 몇 발 넣을까? (가진 총알 " + _bullets + "발 · 상대 촛불 " + _targetCandles + "개 · 넣은 총알은 쏜 뒤 사라진다)";
             }
 
-            // 포기한 상대: 넣을 수 있는 버튼만 가운데로 모으고 "쏘지 않기"를 옆에 둔다
             int shown = _foldShot ? _maxLoad : loadButtons.Length;
             for (int i = 0; i < loadButtons.Length; i++)
             {

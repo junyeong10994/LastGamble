@@ -2,7 +2,6 @@ using UnityEngine;
 
 namespace LastGamble.Presentation
 {
-    /// <summary>테이블 위 조명이 약하게 깜빡인다 (CLAUDE.md 6-2).</summary>
     [RequireComponent(typeof(Light))]
     public sealed class LampFlicker : MonoBehaviour
     {
@@ -16,10 +15,8 @@ namespace LastGamble.Presentation
         private float _dip;
         private bool _initialized;
 
-        /// <summary>기준 밝기 (인트로에서 조명을 켤 때 바꾼다).</summary>
         public float BaseIntensity { get; set; }
 
-        /// <summary>분위기에 따른 밝기 배율 (상대가 바뀔수록, 내 촛불이 적을수록 어둡게).</summary>
         public float Dimming { get; set; } = 1f;
 
         private void Awake()
@@ -40,14 +37,12 @@ namespace LastGamble.Presentation
             _seed = Random.value * 100f;
         }
 
-        /// <summary>조명 색 (상대별 분위기).</summary>
         public void SetColor(Color color)
         {
             Initialize();
             _light.color = color;
         }
 
-        /// <summary>순간적으로 어두워진다 (긴장 연출).</summary>
         public void Dip(float amount)
         {
             _dip = Mathf.Max(_dip, amount);

@@ -5,10 +5,6 @@ using UnityEngine.UI;
 
 namespace LastGamble.UI
 {
-    /// <summary>
-    /// 타이틀의 "게임 설명": 게임 규칙을 여러 쪽으로 보여 준다.
-    /// 문구는 Assets/Data/Story/Guide.txt (pN_title = 제목, pN = 본문 한 줄씩).
-    /// </summary>
     public sealed class GuidePanel : MonoBehaviour
     {
         [SerializeField] private GameObject root;
@@ -16,6 +12,7 @@ namespace LastGamble.UI
         [SerializeField] private Text titleText;
         [SerializeField] private Text bodyText;
         [SerializeField] private Text pageText;
+        [SerializeField] private GameObject[] pageIllustrations = System.Array.Empty<GameObject>();
         [SerializeField] private Button previousButton;
         [SerializeField] private Button nextButton;
         [SerializeField] private Button closeButton;
@@ -81,13 +78,17 @@ namespace LastGamble.UI
             }
         }
 
-        /// <summary>index쪽(0부터)을 보여 준다 (버튼·테스트 캡처).</summary>
         public void ShowPage(int index)
         {
             _page = Mathf.Clamp(index, 0, _pages.Count - 1);
             titleText.text = _pages[_page].title;
             bodyText.text = _pages[_page].body;
             pageText.text = (_page + 1) + " / " + _pages.Count;
+            for (int i = 0; i < pageIllustrations.Length; i++)
+            {
+                pageIllustrations[i].SetActive(i == _page);
+            }
+
             previousButton.interactable = _page > 0;
             nextButton.interactable = _page < _pages.Count - 1;
         }

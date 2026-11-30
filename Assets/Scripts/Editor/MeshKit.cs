@@ -5,15 +5,10 @@ using UnityEngine;
 
 namespace LastGamble.EditorTools
 {
-    /// <summary>
-    /// 모델링 프로그램 없이 코드로 로우폴리 메시를 만든다 (몸통·머리·소매·후드·테이블 레일 등).
-    /// 만든 메시는 Assets/Art/Models/Generated에 에셋으로 저장해 씬이 참조한다 (같은 경로면 GUID 유지).
-    /// </summary>
     internal static class MeshKit
     {
         public const string MeshDir = "Assets/Art/Models/Generated";
 
-        /// <summary>세로축(Y) 둘레의 타원 단면 하나. (Cx, Cz)는 단면 중심을 옮긴다 (앞으로 숙인 자세 등).</summary>
         public readonly struct Ring
         {
             public Ring(float y, float rx, float rz, float cx = 0f, float cz = 0f)
@@ -36,11 +31,6 @@ namespace LastGamble.EditorTools
             public float Cz { get; }
         }
 
-        /// <summary>
-        /// 단면(Ring)을 아래에서 위로 이어 만든 회전체. u는 둘레(0 = 뒤, 0.5 = 앞(+z), 앞에서 볼 때 왼쪽 → 오른쪽으로 증가), v는 높이(아래 0 → 위 1).
-        /// arcStart~arcEnd(0~1)로 둘레 일부만 만들 수 있다 (앞이 뚫린 후드 등. 이때는 양면 머티리얼을 쓴다).
-        /// deform(위치, u, v)로 정점을 마음대로 비틀 수 있다 (움푹한 눈, 너덜너덜한 옷단 등).
-        /// </summary>
         public static Mesh Lathe(string name, IReadOnlyList<Ring> rings, int segments, bool capBottom, bool capTop,
             Func<Vector3, float, float, Vector3> deform = null, float arcStart = 0f, float arcEnd = 1f)
         {
@@ -111,17 +101,12 @@ namespace LastGamble.EditorTools
             return mesh;
         }
 
-        /// <summary>단면 위의 한 점 (u: 0 = 뒤, 0.25 = +x, 0.5 = 앞, 0.75 = -x).</summary>
         public static Vector3 RingPoint(Ring ring, float u)
         {
             float theta = u * Mathf.PI * 2f;
             return new Vector3(ring.Cx + ring.Rx * Mathf.Sin(theta), ring.Y, ring.Cz - ring.Rz * Mathf.Cos(theta));
         }
 
-        /// <summary>
-        /// 경로를 따라가는 관 (팔·소매·다리·손가락·레일). u는 둘레, v는 경로 길이 비율.
-        /// closed면 끝과 처음이 이어진 고리 (테이블 레일).
-        /// </summary>
         public static Mesh Tube(string name, IList<Vector3> path, IList<float> radii, int segments, bool capStart, bool capEnd, bool closed = false, float vScale = 1f)
         {
             int count = path.Count;
@@ -138,7 +123,6 @@ namespace LastGamble.EditorTools
                 tangents[k] = (next - prev).normalized;
             }
 
-            // 평행 이동 프레임 (꼬이지 않게)
             var normals = new Vector3[count];
             Vector3 reference = Mathf.Abs(Vector3.Dot(tangents[0], Vector3.up)) > 0.9f ? Vector3.forward : Vector3.up;
             normals[0] = Vector3.Cross(tangents[0], Vector3.Cross(reference, tangents[0])).normalized;
@@ -201,7 +185,6 @@ namespace LastGamble.EditorTools
             return Build(name, vertices, uvs, triangles);
         }
 
-        /// <summary>둥근 끝의 관 (손가락 등): 끝으로 갈수록 가늘어진다.</summary>
         public static Mesh Capsule(string name, Vector3 from, Vector3 to, float radiusFrom, float radiusTo, int segments)
         {
             Vector3 direction = (to - from).normalized;
@@ -210,7 +193,6 @@ namespace LastGamble.EditorTools
             return Tube(name, path, radii, segments, true, true);
         }
 
-        /// <summary>둥근 덩어리 (머리카락 뭉치, 귀, 진주 등). 반지름을 축마다 다르게 줄 수 있다.</summary>
         public static Mesh Blob(string name, Vector3 radius, int segments, int stacks, Func<Vector3, float, float, Vector3> deform = null)
         {
             var rings = new List<Ring>();
@@ -224,7 +206,6 @@ namespace LastGamble.EditorTools
             return Lathe(name, rings, segments, false, false, deform);
         }
 
-        /// <summary>경기장(스타디움) 모양 외곽선: 가운데 직선 2a, 양 끝 반원 반지름 r. 반시계 방향 (위에서 볼 때).</summary>
         public static List<Vector3> StadiumOutline(float halfStraight, float radius, float y, int pointsPerEnd)
         {
             var points = new List<Vector3>();
@@ -243,7 +224,6 @@ namespace LastGamble.EditorTools
             return points;
         }
 
-        /// <summary>볼록한 외곽선을 채운 평면 (위를 본다). UV는 bounds 기준 평면 투영.</summary>
         public static Mesh FlatPolygon(string name, IList<Vector3> outline, Rect bounds, bool faceDown = false)
         {
             var vertices = new List<Vector3>();
@@ -275,7 +255,6 @@ namespace LastGamble.EditorTools
             return Build(name, vertices, uvs, triangles);
         }
 
-        /// <summary>외곽선을 위아래로 늘린 벽 (테이블 옆면). 바깥을 본다.</summary>
         public static Mesh Wall(string name, IList<Vector3> outline, float yTop, float yBottom, float vScale = 1f)
         {
             var vertices = new List<Vector3>();
@@ -312,7 +291,6 @@ namespace LastGamble.EditorTools
             return Build(name, vertices, uvs, triangles);
         }
 
-        /// <summary>앞뒤를 뒤집는다 (안쪽에서 보이는 면: 조명 갓 안쪽, 후드 안쪽 등).</summary>
         public static void FlipFaces(Mesh mesh)
         {
             int[] triangles = mesh.triangles;
@@ -331,7 +309,6 @@ namespace LastGamble.EditorTools
             mesh.normals = normals;
         }
 
-        /// <summary>여러 메시를 하나로 합친다 (같은 머티리얼을 쓰는 조각들: 손가락, 머리카락 뭉치 등).</summary>
         public static Mesh Combine(string name, IList<(Mesh mesh, Matrix4x4 transform)> parts)
         {
             var combine = new CombineInstance[parts.Count];
@@ -355,7 +332,6 @@ namespace LastGamble.EditorTools
             return mesh;
         }
 
-        /// <summary>메시를 에셋으로 저장한다. 이미 있으면 내용을 덮어써 GUID(씬 참조)를 유지한다.</summary>
         public static Mesh Save(Mesh mesh, string fileName)
         {
             BuildUtil.EnsureFolder(MeshDir);
@@ -374,7 +350,6 @@ namespace LastGamble.EditorTools
             return existing;
         }
 
-        /// <summary>메시 하나를 가진 오브젝트를 만든다 (메시는 에셋으로 저장).</summary>
         public static GameObject Place(string name, Transform parent, Mesh mesh, Material material, Vector3 localPosition, Vector3? localEuler = null, Vector3? localScale = null, bool castShadows = true)
         {
             var go = new GameObject(name);
@@ -389,7 +364,6 @@ namespace LastGamble.EditorTools
             return go;
         }
 
-        // ------------------------------------------------------------------ 내부
 
         private static Vector2 PlanarUv(Vector3 p, Rect bounds)
         {
@@ -432,7 +406,6 @@ namespace LastGamble.EditorTools
             AddOriented(vertices, triangles, a, d, b, outward);
         }
 
-        /// <summary>삼각형의 앞면이 wanted 방향을 보도록 감는 순서를 맞춘다.</summary>
         private static void AddOriented(List<Vector3> vertices, List<int> triangles, int a, int b, int c, Vector3 wanted)
         {
             Vector3 normal = Vector3.Cross(vertices[b] - vertices[a], vertices[c] - vertices[a]);
@@ -463,7 +436,6 @@ namespace LastGamble.EditorTools
             return mesh;
         }
 
-        /// <summary>둘레 이음매(u = 0과 1)의 법선을 평균해 이음매가 보이지 않게 한다.</summary>
         private static void WeldSeamNormals(Mesh mesh, int rows, int columns)
         {
             Vector3[] normals = mesh.normals;

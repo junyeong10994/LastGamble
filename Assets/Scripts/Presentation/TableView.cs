@@ -6,10 +6,6 @@ using UnityEngine;
 
 namespace LastGamble.Presentation
 {
-    /// <summary>
-    /// 테이블 위 카드·촛불·총알·아이템·리볼버를 만들고 움직인다. 규칙 판단은 하지 않고, MatchController가 Core 결과대로 호출한다.
-    /// 총알 룰렛: 촛불(목숨)은 제자리에서 꺼지고 켜지기만 하고, 총알(판돈)이 자리 ↔ 판돈 사이를 오간다.
-    /// </summary>
     public sealed class TableView : MonoBehaviour
     {
         [SerializeField] private TableLayout layout;
@@ -55,10 +51,8 @@ namespace LastGamble.Presentation
 
         public TableLayout Layout => layout;
 
-        /// <summary>테이블 위 리볼버.</summary>
         public RevolverView Revolver => _revolver;
 
-        /// <summary>켜져 있는 촛불 수 (테스트·확인용).</summary>
         public int GetLitCandleCount(Seat seat)
         {
             int count = 0;
@@ -73,7 +67,6 @@ namespace LastGamble.Presentation
             return count;
         }
 
-        /// <summary>놓여 있는 촛불 수 (꺼진 것 포함).</summary>
         public int GetCandleCount(Seat seat)
         {
             return _candles[(int)seat].Count;
@@ -91,7 +84,6 @@ namespace LastGamble.Presentation
             _objects = new GameObject("TableObjects").transform;
             _objects.SetParent(transform, false);
 
-            // 아이템·총구 불빛 등 잠깐 번쩍이는 빛
             var effect = new GameObject("EffectLight");
             effect.transform.SetParent(transform, false);
             _effectLight = effect.AddComponent<Light>();
@@ -116,7 +108,6 @@ namespace LastGamble.Presentation
             _revolver.SnapToRest();
         }
 
-        /// <summary>촛불이 꺼질 때 피어오르는 연기 (손으로 Emit만 한다).</summary>
         private ParticleSystem CreateSmoke()
         {
             var go = new GameObject("CandleSmoke");
@@ -158,7 +149,6 @@ namespace LastGamble.Presentation
             return smoke;
         }
 
-        /// <summary>조명이 순간적으로 어두워진다 (긴장 연출).</summary>
         public void DipLamp(float amount)
         {
             if (lamp != null)
@@ -167,7 +157,6 @@ namespace LastGamble.Presentation
             }
         }
 
-        /// <summary>상대가 바뀔수록 조명을 어둡고 붉게 (CLAUDE.md 11-2: 분위기를 단계적으로 강화).</summary>
         public void SetAtmosphere(float brightness, Color lampColor)
         {
             _atmosphere = brightness;
@@ -179,14 +168,12 @@ namespace LastGamble.Presentation
             UpdateGlow();
         }
 
-        // ------------------------------------------------------------------ 아이템 (CLAUDE.md 4-8)
 
         public int GetItemCount(Seat seat)
         {
             return _items[(int)seat].Count;
         }
 
-        /// <summary>판 시작: 딜러가 아이템을 건넨다 (비어 있는 첫 칸으로). 자리가 없으면(보유 한도) 테이블 아래로 떨어뜨려 버린다.</summary>
         public IEnumerator GiveItem(Seat seat, ItemType item, bool kept)
         {
             ItemView view = ItemView.Create(_objects, item, Tint);
@@ -206,7 +193,6 @@ namespace LastGamble.Presentation
             Destroy(view.gameObject);
         }
 
-        /// <summary>칸이 꽉 찬 채 받은 아이템: 딜러 손에서 날아와 자리 옆 허공에 떠서 (바꿀지 고를 때까지) 기다린다.</summary>
         public IEnumerator PresentPendingItem(Seat seat, ItemType item, System.Action<ItemView> onCreated)
         {
             ItemView view = ItemView.Create(_objects, item, Tint);
@@ -217,7 +203,6 @@ namespace LastGamble.Presentation
             yield return Tween.Move(view.transform, hover, Quaternion.Euler(0f, 25f, 0f), cardFlightTime, 0.08f);
         }
 
-        /// <summary>바꾸기: 가진 discard 하나가 테이블 아래로 떨어지고, 떠 있던 새 아이템이 그 자리에 놓인다.</summary>
         public IEnumerator SwapItem(Seat seat, ItemView incoming, ItemType discard)
         {
             List<ItemView> list = _items[(int)seat];
@@ -225,7 +210,7 @@ namespace LastGamble.Presentation
             if (index >= 0)
             {
                 ItemView old = list[index];
-                incoming.Slot = old.Slot; // 버린 아이템의 칸에 그대로 놓는다
+                incoming.Slot = old.Slot;
                 list[index] = incoming;
                 StartCoroutine(DropAndDestroy(old));
             }
@@ -239,7 +224,6 @@ namespace LastGamble.Presentation
             yield return MoveToSlot(seat, incoming);
         }
 
-        /// <summary>받지 않기: 떠 있던 새 아이템이 테이블 아래로 떨어져 사라진다.</summary>
         public IEnumerator DiscardPendingItem(ItemView view)
         {
             yield return DropAndDestroy(view);
@@ -260,7 +244,6 @@ namespace LastGamble.Presentation
             }
         }
 
-        /// <summary>아이템 사용: 들어 올리며 사라지고, 종류에 맞는 빛이 번쩍인다 (각성제는 붉은 빛).</summary>
         public IEnumerator UseItem(Seat seat, ItemType item)
         {
             List<ItemView> list = _items[(int)seat];
@@ -282,10 +265,8 @@ namespace LastGamble.Presentation
                 Destroy(view.gameObject);
             }
 
-            // 남은 아이템은 움직이지 않는다 (예전에는 칸을 당기며 위로 들썩였다 — 플레이테스트 2차 의견)
         }
 
-        /// <summary>장부와 맞춘다 (승부 시작·안전장치).</summary>
         public void SyncItems(ItemInventory inventory)
         {
             foreach (Seat seat in new[] { Seat.Player, Seat.Opponent })
@@ -318,7 +299,6 @@ namespace LastGamble.Presentation
             }
         }
 
-        /// <summary>비어 있는 가장 앞 칸.</summary>
         private int FreeSlot(Seat seat)
         {
             List<ItemView> list = _items[(int)seat];
@@ -331,13 +311,11 @@ namespace LastGamble.Presentation
             }
         }
 
-        /// <summary>새로 놓는 아이템 하나만 제 칸으로 옮긴다 (다른 아이템은 그대로).</summary>
         private IEnumerator MoveToSlot(Seat seat, ItemView view)
         {
             yield return Tween.Move(view.transform, layout.GetItemPosition(seat, view.Slot), Quaternion.identity, cardFlightTime, 0.06f);
         }
 
-        /// <summary>담배: 상대 카드 한 장이 잠깐 들려 주인공 쪽으로 앞면을 보인다 (주인공만 본다).</summary>
         public IEnumerator PeekHoleCard(Seat owner, int index, float hold)
         {
             CardView view = _hole[(int)owner, index];
@@ -355,7 +333,6 @@ namespace LastGamble.Presentation
             yield return view.MoveTo(restPosition, restRotation, 0.3f, 0f);
         }
 
-        /// <summary>잠깐 번쩍이는 빛.</summary>
         public IEnumerator Flash(Vector3 position, Color color, float intensity, float duration)
         {
             _effectLight.transform.position = position;
@@ -385,9 +362,7 @@ namespace LastGamble.Presentation
             return material;
         }
 
-        // ------------------------------------------------------------------ 카드
 
-        /// <summary>순서 정하기: 양쪽 앞에 한 장씩 놓고 앞면으로 뒤집는다.</summary>
         public IEnumerator ShowTurnOrderDraw(TurnOrderDraw draw)
         {
             CardView player = SpawnCard(draw.PlayerCard);
@@ -406,7 +381,6 @@ namespace LastGamble.Presentation
             yield return FlyTo(view, layout.GetCardSlot(seat, index), faceUp);
         }
 
-        /// <summary>공용 카드를 가운데에 놓고 뒤집는다.</summary>
         public IEnumerator RevealCommunity(Card card)
         {
             CardView view = SpawnCard(card);
@@ -415,10 +389,6 @@ namespace LastGamble.Presentation
             yield return view.Flip(true, flipTime);
         }
 
-        /// <summary>
-        /// 쇼다운: 이 자리의 비공개 카드를 앞면으로 뒤집는다.
-        /// 상대 카드는 저해상도 화면에서도 숫자가 읽히도록 테이블 가운데 쪽으로 끌어와 뒤집는다.
-        /// </summary>
         public IEnumerator RevealHoleCards(Seat seat)
         {
             var flips = new List<IEnumerator>();
@@ -435,7 +405,6 @@ namespace LastGamble.Presentation
                 Quaternion rotation = CardView.Orientation(slot.rotation, true);
                 if (seat == Seat.Opponent)
                 {
-                    // 멀리 있는 상대 카드는 끌어와서 먼 쪽 모서리를 들어 세운다 (가까운 모서리는 테이블에 닿은 채)
                     target += Vector3.back * revealPull + Vector3.up * (Mathf.Sin(revealTilt * Mathf.Deg2Rad) * CardView.Height * 0.5f);
                     rotation = slot.rotation * Quaternion.Euler(-revealTilt, 0f, 0f);
                 }
@@ -451,7 +420,6 @@ namespace LastGamble.Presentation
             yield return Tween.All(this, flips);
         }
 
-        /// <summary>테이블의 카드를 모두 덱(딜러 손)으로 거둬들인다.</summary>
         public IEnumerator CollectCards()
         {
             var moves = new List<IEnumerator>();
@@ -532,9 +500,7 @@ namespace LastGamble.Presentation
             return material;
         }
 
-        // ------------------------------------------------------------------ 촛불 (목숨)
 
-        /// <summary>승부 시작: 양쪽 줄에 촛불을 새로 놓는다 (모두 켜진 채).</summary>
         public void SetupCandles(int playerCount, int opponentCount)
         {
             DestroyCandles();
@@ -551,7 +517,6 @@ namespace LastGamble.Presentation
             SnapCandles();
         }
 
-        /// <summary>총에 맞았다: 켜져 있는 마지막 촛불이 꺼지고 연기가 피어오른다 (꺼진 촛불은 자리에 남는다).</summary>
         public IEnumerator ExtinguishCandle(Seat seat)
         {
             List<CandleView> row = _candles[(int)seat];
@@ -570,7 +535,6 @@ namespace LastGamble.Presentation
             yield return new WaitForSeconds(0.75f);
         }
 
-        /// <summary>라이터: 꺼진 촛불 하나에 다시 불이 붙는다.</summary>
         public IEnumerator RelightCandle(Seat seat)
         {
             List<CandleView> row = _candles[(int)seat];
@@ -586,7 +550,6 @@ namespace LastGamble.Presentation
             yield return Flash(target.FlamePosition + Vector3.up * 0.05f, new Color(1f, 0.75f, 0.35f), 1.6f, 0.8f);
         }
 
-        /// <summary>장부와 켜진 개수를 맞춘다 (연출과 규칙이 어긋나지 않게 하는 안전장치).</summary>
         public void SyncCandles(CandleLedger ledger)
         {
             bool changed = false;
@@ -637,9 +600,7 @@ namespace LastGamble.Presentation
             UpdateGlow();
         }
 
-        // ------------------------------------------------------------------ 총알 (판돈)
 
-        /// <summary>승부 시작: 양쪽 앞에 총알을 세워 둔다.</summary>
         public void SetupBullets(int playerCount, int opponentCount)
         {
             DestroyBullets();
@@ -656,7 +617,6 @@ namespace LastGamble.Presentation
             SnapBullets();
         }
 
-        /// <summary>베팅: 이 자리의 총알 count발이 판돈 자리로 눕혀 옮겨진다.</summary>
         public IEnumerator BetBullets(Seat seat, int count)
         {
             List<BulletView> row = _bullets[(int)seat];
@@ -672,7 +632,6 @@ namespace LastGamble.Presentation
             yield return AnimateBullets();
         }
 
-        /// <summary>판돈의 총알 전부를 이긴 쪽 앞으로 옮긴다.</summary>
         public IEnumerator AwardPot(Seat winner)
         {
             foreach (BulletView bullet in _pot)
@@ -686,7 +645,6 @@ namespace LastGamble.Presentation
             yield return AnimateBullets();
         }
 
-        /// <summary>무승부: 각자 건 총알을 돌려받는다.</summary>
         public IEnumerator ReturnPot()
         {
             foreach (BulletView bullet in _pot)
@@ -700,7 +658,6 @@ namespace LastGamble.Presentation
             yield return AnimateBullets();
         }
 
-        /// <summary>판 종료: 사신이 양쪽에 새 총알을 밀어 준다 (덱 자리에서 날아온다).</summary>
         public IEnumerator GrantBullets(int playerCount, int opponentCount)
         {
             foreach (Seat seat in new[] { Seat.Player, Seat.Opponent })
@@ -718,7 +675,6 @@ namespace LastGamble.Presentation
             yield return AnimateBullets();
         }
 
-        /// <summary>장전: 쏘는 쪽 앞의 총알이 한 발씩 날아가 리볼버의 약실(chambers의 true 자리)에 들어간다.</summary>
         public IEnumerator LoadRevolver(Seat shooter, IReadOnlyList<bool> chambers)
         {
             List<BulletView> row = _bullets[(int)shooter];
@@ -744,7 +700,6 @@ namespace LastGamble.Presentation
             }
         }
 
-        /// <summary>장부와 개수가 다르면 바로잡는다 (안전장치).</summary>
         public void SyncBullets(BulletLedger ledger)
         {
             bool changed = Resize(_bullets[(int)Seat.Player], ledger.Get(Seat.Player), () => BulletView.Create(_objects, Tint));
@@ -802,7 +757,6 @@ namespace LastGamble.Presentation
             }
         }
 
-        // ------------------------------------------------------------------ 공통
 
         private bool Resize<T>(List<T> list, int target, System.Func<T> create) where T : Component
         {
@@ -823,7 +777,6 @@ namespace LastGamble.Presentation
             return changed;
         }
 
-        /// <summary>켜진 촛불이 적을수록 그 자리 주변이 어두워진다. 주인공 촛불이 적으면 테이블 조명도 어두워진다 (CLAUDE.md 6-2).</summary>
         private void UpdateGlow()
         {
             int mine = GetLitCandleCount(Seat.Player);

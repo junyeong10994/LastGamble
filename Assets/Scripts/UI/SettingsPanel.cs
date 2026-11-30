@@ -5,7 +5,6 @@ using UnityEngine.UI;
 
 namespace LastGamble.UI
 {
-    /// <summary>설정 창: 전체 음량 / 배경음 / 효과음 (타이틀과 일시정지 메뉴에서 연다). 값은 바로 적용되고 저장된다.</summary>
     public sealed class SettingsPanel : MonoBehaviour
     {
         [SerializeField] private GameObject root;
@@ -24,7 +23,6 @@ namespace LastGamble.UI
 
         public bool IsOpen => root != null && root.activeSelf;
 
-        /// <summary>닫힐 때.</summary>
         public event System.Action Closed;
 
         private void Awake()

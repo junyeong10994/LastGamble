@@ -5,10 +5,6 @@ using UnityEngine.Rendering;
 
 namespace LastGamble.Presentation
 {
-    /// <summary>
-    /// 테이블 위 카드 한 장 (얇은 판 + 앞면 쿼드 + 뒷면 쿼드). 앞면 텍스처의 위쪽이 +z(주인공 반대편)를 향한다.
-    /// 뒤집힌 상태는 z축으로 180도 돌린 것이다.
-    /// </summary>
     public sealed class CardView : MonoBehaviour
     {
         public const float Width = 0.1f;
@@ -34,13 +30,11 @@ namespace LastGamble.Presentation
             return view;
         }
 
-        /// <summary>슬롯 회전 기준으로 앞면이 위/아래를 보게 하는 회전.</summary>
         public static Quaternion Orientation(Quaternion slotRotation, bool faceUp)
         {
             return faceUp ? slotRotation : slotRotation * FaceDown;
         }
 
-        /// <summary>테이블 위에 놓였을 때 카드 중심 위치.</summary>
         public static Vector3 RestPosition(Transform slot, float stackOffset = 0f)
         {
             return slot.position + Vector3.up * (Thickness * 0.5f + 0.0006f + stackOffset);
@@ -51,7 +45,6 @@ namespace LastGamble.Presentation
             return Tween.Move(transform, position, rotation, duration, arc);
         }
 
-        /// <summary>제자리에서 살짝 들어 올리며 뒤집는다.</summary>
         public IEnumerator Flip(bool faceUp, float duration)
         {
             Quaternion slotRotation = transform.rotation * (IsFaceUp() ? Quaternion.identity : Quaternion.Inverse(FaceDown));

@@ -10,17 +10,13 @@ using UnityEngine.TestTools;
 
 namespace LastGamble.Tests
 {
-    /// <summary>
-    /// 화면 구성 확인용 캡처 (테이블·카드·촛불·아이템·인물 배치). 평소 테스트에서는 건너뛰고,
-    /// 명령줄에서 -testFilter LastGamble.Tests.LayoutPreviewTests -captureDir 경로 로 직접 실행한다.
-    /// </summary>
     [Explicit("화면 구성 확인용 캡처")]
     public class LayoutPreviewTests
     {
         [SetUp]
         public void SetUp()
         {
-            AudioListener.volume = 0f; // 테스트 중에는 소리를 내지 않는다
+            AudioListener.volume = 0f;
         }
 
         [TearDown]
@@ -88,7 +84,6 @@ namespace LastGamble.Tests
                 Capture(directory, opponent + "-showdown");
             }
 
-            // 총알이 많이 쌓였을 때 (6발씩 줄 짓기) 확인: 진행을 멈추고 총알만 늘려 찍는다
             flow.StopAllCoroutines();
             controller.StopAllCoroutines();
             controller.Table.StopAllCoroutines();
@@ -96,7 +91,6 @@ namespace LastGamble.Tests
             yield return null;
             Capture(directory, opponent + "-bullets");
 
-            // 리볼버를 든 모습 (내가 쏠 때 / 상대가 쏠 때)
             var revolver = controller.Table.Revolver;
             TablePose(revolver, controller.Table.Layout.PlayerAim.position, controller.Table.Layout.OpponentHead.position, 1f);
             for (int i = 0; i < 3; i++)
@@ -113,7 +107,6 @@ namespace LastGamble.Tests
             yield return null;
             Capture(directory, opponent + "-revolver-rest");
 
-            // 장전 버튼: 쇼다운에서 이겼을 때 / 상대가 포기했을 때
             var fire = Object.FindFirstObjectByType<LastGamble.UI.FireUI>();
             fire.Show(6, 8, true, 4);
             yield return null;
@@ -123,7 +116,6 @@ namespace LastGamble.Tests
             Capture(directory, opponent + "-fold-shot-buttons");
             fire.Hide();
 
-            // 상대가 쓰러진 모습 (뒤로 젖혀져야 하고, 팔이 테이블을 뚫으면 안 된다)
             var opponentView = Object.FindFirstObjectByType<LastGamble.Presentation.OpponentView>();
             yield return opponentView.Slump();
             yield return null;

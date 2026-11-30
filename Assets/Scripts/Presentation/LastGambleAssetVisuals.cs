@@ -5,12 +5,6 @@ using UnityEngine.Rendering;
 
 namespace LastGamble.Presentation
 {
-    /// <summary>
-    /// 최종 에셋 외형 교체 (Last Gamble_Assets/Integration/LastGambleAssetVisuals.cs를 프로젝트 네임스페이스로 옮김, DEVLOG 19).
-    /// TableView가 TableObjects 아래에 만드는 아이템·총알·촛불·리볼버의 기본 도형 Renderer만 끄고, 같은 오브젝트 아래에 FBX 프리팹을 붙인다.
-    /// 위치·움직임·불꽃 켜고 끄기·실린더 회전·공이치기·약실 표시·총구 불꽃은 기존 뷰가 그대로 제어한다.
-    /// 필드가 비어 있거나 컴포넌트를 끄면 기본 도형으로 돌아간다.
-    /// </summary>
     [DisallowMultipleComponent]
     public sealed class LastGambleAssetVisuals : MonoBehaviour
     {
@@ -121,7 +115,6 @@ namespace LastGamble.Presentation
             {
                 Hide(oldFlame, swap);
                 Transform visual = Spawn(candleFlame, oldFlame, swap, true);
-                // 예전 불꽃 구(0.013 × 0.026)의 크기를 되돌린다. 깜박임(크기 변화)과 켜고 끄기는 CandleView가 그대로 한다
                 visual.localScale = Vector3.Scale(visual.localScale, new Vector3(1f / 0.013f, 1f / 0.026f, 1f / 0.013f));
             }
         }
@@ -160,7 +153,6 @@ namespace LastGamble.Presentation
 
         private static void BindPivot(Transform imported, Transform gamePivot, Swap swap)
         {
-            // 모델 안에서의 회전은 유지한다 (프리팹이 자식을 180도 돌려 앞을 +Z로 맞춰 두었다)
             Quaternion rotation = imported.localRotation;
             imported.SetParent(gamePivot, false);
             imported.SetLocalPositionAndRotation(Vector3.zero, rotation);

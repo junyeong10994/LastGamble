@@ -2,7 +2,6 @@ using LastGamble.Core;
 
 namespace LastGamble.Data
 {
-    /// <summary>상대 이름 표시용 (CLAUDE.md 3장). 사연은 P1에서 CharacterProfile로 관리한다.</summary>
     public static class OpponentInfo
     {
         public static string DisplayName(OpponentId id)

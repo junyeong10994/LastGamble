@@ -12,18 +12,10 @@ using static LastGamble.EditorTools.BuildUtil;
 
 namespace LastGamble.EditorTools
 {
-    /// <summary>
-    /// Title 씬 자동 구성: 어둠 속 촛불 하나가 놓인 포커 테이블 귀퉁이 + 제목 + 메뉴
-    /// (시작 / 게임 설명 / 캐릭터 소개 / 설정 / 종료 — 플레이테스트 피드백으로 추가).
-    /// 캐릭터 소개용 인물 모델은 화면 밖 어두운 "사진관"에 앉혀 두고 카메라로 찍어 보여 준다.
-    /// 메뉴 Tools > Last Gamble > Build Title Scene.
-    /// </summary>
     public static class TitleSceneBuilder
     {
         public const string ScenePath = BuildSettingsUtil.TitleScenePath;
 
-        /// <summary>캐릭터 소개 사진관 위치 (타이틀 카메라에서 보이지 않는 먼 곳).</summary>
-        private static readonly Vector3 StudioPosition = new Vector3(40f, 0f, 0f);
 
         [MenuItem("Tools/Last Gamble/Build Title Scene", priority = 2)]
         public static void BuildFromMenu()
@@ -51,7 +43,6 @@ namespace LastGamble.EditorTools
             GameSceneBuilder.ConfigureRenderSettings();
             RenderSettings.ambientLight = new Color(0.02f, 0.018f, 0.018f);
 
-            // 포커 테이블 귀퉁이와 촛불 하나
             Transform environment = Empty("Environment", null, Vector3.zero).transform;
             Prim(PrimitiveType.Plane, "Floor", environment, Vector3.zero, new Vector3(2f, 1f, 2f), art.Floor);
             GameSceneBuilder.BuildTable(environment, art);
@@ -59,7 +50,6 @@ namespace LastGamble.EditorTools
             GameObject candleModel = InstantiateOverride("Candle", candle);
             if (candleModel != null)
             {
-                // 최종 에셋 촛불 (본체 + 따로 둔 불꽃, DEVLOG 19). 타이틀에서는 조금 크게
                 candle.localScale = Vector3.one * 1.25f;
                 GameObject flameModel = InstantiateOverride("CandleFlame", candle);
                 flameModel.transform.localPosition = new Vector3(0f, 0.096f, 0f);
@@ -89,14 +79,11 @@ namespace LastGamble.EditorTools
             cameraGo.AddComponent<AudioListener>();
             LastGambleArtSetup.AddPostProcessing(camera);
 
-            // 타이틀: 낮은 드론만 (심전도 소리 없음)
             var audio = Empty("Audio", null, Vector3.zero).AddComponent<AudioDirector>();
             SetBool(audio, "ecgEnabled", false);
             SetFloat(audio, "droneVolume", 0.16f);
 
-            PortraitStudio studio = BuildPortraitStudio(art);
 
-            // UI
             var canvasGo = new GameObject("UI", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
             var canvas = canvasGo.GetComponent<Canvas>();
             canvas.renderMode = RenderMode.ScreenSpaceOverlay;
@@ -110,7 +97,7 @@ namespace LastGamble.EditorTools
             RectTransform menu = Stretch("Menu", ui);
             Text title = Label("Title", menu, "Last Gamble", 110, TextAnchor.MiddleCenter, new Color(0.93f, 0.84f, 0.68f), new Vector2(0.5f, 0.5f), new Vector2(0f, 290f), new Vector2(1400f, 160f));
             title.fontStyle = FontStyle.Bold;
-            string[] labels = { "시작", "게임 설명", "캐릭터 소개", "설정", "종료" };
+            string[] labels = { "시작", "게임 설명", "설정", "종료" };
             var buttons = new Button[labels.Length];
             for (int i = 0; i < labels.Length; i++)
             {
@@ -120,10 +107,10 @@ namespace LastGamble.EditorTools
             Label("Hint", menu, "마우스로 진행 · ESC 일시정지", 22, TextAnchor.MiddleCenter, DimTextColor, new Vector2(0.5f, 0f), new Vector2(0f, 40f), new Vector2(900f, 34f));
 
             TextAsset guideText = AssetDatabase.LoadAssetAtPath<TextAsset>("Assets/Data/Story/Guide.txt");
-            GuidePanel guide = MenuPanelBuilder.BuildGuidePanel(ui, guideText);
+            var cardArt = AssetDatabase.LoadAssetAtPath<CardArt>(LastGambleArtSetup.CardArtPath)
+                ?? AssetDatabase.LoadAssetAtPath<CardArt>(GameArtBuilder.DataDir + "/CardArt.asset");
+            GuidePanel guide = MenuPanelBuilder.BuildGuidePanel(ui, guideText, cardArt);
             SettingsPanel settings = MenuPanelBuilder.BuildSettingsPanel(ui, audio);
-            ProfileUI profiles = MenuPanelBuilder.BuildProfilePanel(ui, studio, out RawImage portrait);
-            Wire(studio, "output", portrait);
 
             Image fadeImage = StretchPanel("Fader", ui, Color.black);
             var fadeGroup = fadeImage.gameObject.AddComponent<CanvasGroup>();
@@ -136,15 +123,12 @@ namespace LastGamble.EditorTools
             var titleScreen = canvasGo.AddComponent<TitleScreen>();
             Wire(titleScreen, "startButton", buttons[0]);
             Wire(titleScreen, "guideButton", buttons[1]);
-            Wire(titleScreen, "profilesButton", buttons[2]);
-            Wire(titleScreen, "settingsButton", buttons[3]);
-            Wire(titleScreen, "quitButton", buttons[4]);
+            Wire(titleScreen, "settingsButton", buttons[2]);
+            Wire(titleScreen, "quitButton", buttons[3]);
             Wire(titleScreen, "menuRoot", menu.gameObject);
             Wire(titleScreen, "fader", fader);
             Wire(titleScreen, "guidePanel", guide);
             Wire(titleScreen, "settingsPanel", settings);
-            Wire(titleScreen, "profileUI", profiles);
-            WireArray(titleScreen, "profiles", GameSceneBuilder.BuildProfiles());
 
             SetLayerRecursively(canvasGo, LayerMask.NameToLayer("UI"));
             GameSceneBuilder.BuildEventSystem();
@@ -153,69 +137,6 @@ namespace LastGamble.EditorTools
             BuildSettingsUtil.EnsureScenes();
             AssetDatabase.SaveAssets();
             Debug.Log("[TitleSceneBuilder] " + ScenePath + " 생성 완료");
-        }
-
-        /// <summary>캐릭터 소개 사진관: 의자에 앉은 인물 5명(한 번에 한 명만 켠다) + 조명 + 사진 카메라.</summary>
-        private static PortraitStudio BuildPortraitStudio(GameArt art)
-        {
-            Transform studio = Empty("PortraitStudio", null, StudioPosition).transform;
-            Prim(PrimitiveType.Plane, "Floor", studio, Vector3.zero, new Vector3(0.4f, 1f, 0.4f), art.Floor);
-            var kinds = new[] { CharacterKind.Protagonist, CharacterKind.Player2, CharacterKind.Player3, CharacterKind.Player4, CharacterKind.Reaper };
-            var ids = new[] { CharacterId.Protagonist, CharacterId.Player2, CharacterId.Player3, CharacterId.Player4, CharacterId.Reaper };
-            var models = new Object[kinds.Length];
-            // 최종 에셋 인물 (주인공은 무릎에 손을 둔 타이틀용 착석 모델, 상대는 대전용 착석 모델, DEVLOG 19). 없으면 코드로 만든 인물
-            var prefabs = new[] { "Protagonist_Title", "Opponent_Player2", "Opponent_Player3", "Opponent_Player4", "Opponent_Reaper" };
-            for (int i = 0; i < kinds.Length; i++)
-            {
-                GameObject model;
-                if (LastGambleArtSetup.LoadPrefab(prefabs[i]) != null)
-                {
-                    model = Empty(kinds[i].ToString(), studio, Vector3.zero);
-                    GameSceneBuilder.BuildChair(model.transform, art);
-                    InstantiateOverride(prefabs[i], model.transform);
-                }
-                else
-                {
-                    model = CharacterModelBuilder.BuildSeated(kinds[i], kinds[i].ToString(), studio, art, true);
-                }
-
-                model.SetActive(false);
-                models[i] = model;
-            }
-
-            GameObject keyGo = Empty("KeyLight", studio, new Vector3(0.45f, 2.0f, 1.15f));
-            keyGo.transform.LookAt(studio.position + new Vector3(0f, 1.2f, 0f));
-            Light key = AddLight(keyGo, LightType.Spot, new Color(1f, 0.82f, 0.64f), 2.4f, 3.2f, LightShadows.Soft);
-            key.spotAngle = 55f;
-            key.innerSpotAngle = 30f;
-            GameObject rimGo = Empty("RimLight", studio, new Vector3(-0.45f, 1.75f, -0.45f));
-            Light rim = AddLight(rimGo, LightType.Point, new Color(0.75f, 0.24f, 0.2f), 0.6f, 1.6f, LightShadows.None);
-
-            GameObject cameraGo = Empty("PortraitCamera", studio, new Vector3(0.06f, 1.28f, 1.42f));
-            cameraGo.transform.LookAt(studio.position + new Vector3(0f, 1.15f, 0f));
-            var camera = cameraGo.AddComponent<Camera>();
-            camera.clearFlags = CameraClearFlags.SolidColor;
-            camera.backgroundColor = new Color(0.03f, 0.025f, 0.025f);
-            camera.fieldOfView = 34f;
-            camera.nearClipPlane = 0.05f;
-            camera.farClipPlane = 6f;
-            camera.depth = -20f;
-
-            var portrait = studio.gameObject.AddComponent<PortraitStudio>();
-            Wire(portrait, "portraitCamera", camera);
-            Wire(portrait, "keyLight", key);
-            Wire(portrait, "rimLight", rim);
-            WireArray(portrait, "models", models);
-            var so = new SerializedObject(portrait);
-            SerializedProperty idsProp = so.FindProperty("ids");
-            idsProp.arraySize = ids.Length;
-            for (int i = 0; i < ids.Length; i++)
-            {
-                idsProp.GetArrayElementAtIndex(i).enumValueIndex = (int)ids[i];
-            }
-
-            so.ApplyModifiedPropertiesWithoutUndo();
-            return portrait;
         }
     }
 }

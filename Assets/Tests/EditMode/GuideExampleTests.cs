@@ -3,10 +3,6 @@ using NUnit.Framework;
 
 namespace LastGamble.Tests
 {
-    /// <summary>
-    /// 타이틀 "게임 설명"(Assets/Data/Story/Guide.txt)의 족보 예시가 실제 판정과 같은지 확인한다.
-    /// 설명 문구를 고치면 이 테스트도 함께 고친다.
-    /// </summary>
     public class GuideExampleTests
     {
         private static HandValue Eval(Card a, Card b, Card community)
@@ -15,8 +11,9 @@ namespace LastGamble.Tests
         }
 
         [Test]
-        public void Page8_RankExamples()
+        public void Page2_RankExamples()
         {
+            Assert.That(Eval(Card.White(7), Card.Black(7), Card.Reaper()).Rank, Is.EqualTo(HandRank.Trips));
             Assert.That(Eval(Card.White(4), Card.White(5), Card.White(6)).Rank, Is.EqualTo(HandRank.StraightFlush));
             Assert.That(Eval(Card.White(4), Card.Black(5), Card.White(6)).Rank, Is.EqualTo(HandRank.Straight));
             Assert.That(Eval(Card.White(1), Card.White(3), Card.White(8)).Rank, Is.EqualTo(HandRank.Flush));

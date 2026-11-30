@@ -4,11 +4,6 @@ using UnityEngine;
 
 namespace LastGamble.Presentation
 {
-    /// <summary>
-    /// 맞은편 자리(의자 + 상대 모델). 상대마다 자식 오브젝트를 하나씩 두고 현재 상대만 켠다.
-    /// 모델을 교체할 때는 해당 자식만 바꾸면 된다 (CLAUDE.md 6-3).
-    /// 승부에서 진 상대는 의자째 어둠 속으로 끌려가 사라지고, 다음 상대가 어둠 속에서 다가와 앉는다 (플레이테스트 피드백).
-    /// </summary>
     public sealed class OpponentView : MonoBehaviour
     {
         [SerializeField] private GameObject player2;
@@ -35,7 +30,6 @@ namespace LastGamble.Presentation
 
         public OpponentId? Current { get; private set; }
 
-        /// <summary>끌려가거나 다가오는 중인지.</summary>
         public bool IsMoving { get; private set; }
 
         private void Awake()
@@ -78,7 +72,6 @@ namespace LastGamble.Presentation
             }
         }
 
-        /// <summary>총에 맞았지만 살았다: 뒤로 확 젖혀졌다가 천천히 돌아온다.</summary>
         public IEnumerator Recoil()
         {
             yield return Move(0.08f, k => SetPose(Quaternion.Euler(-16f * k, 0f, 5f * k), new Vector3(0f, 0.01f * k, -0.05f * k)));
@@ -91,21 +84,16 @@ namespace LastGamble.Presentation
             SetPose(Quaternion.identity, Vector3.zero);
         }
 
-        /// <summary>
-        /// 마지막 촛불이 꺼졌다: 맞는 순간 머뭇거림 없이 의자 등받이 쪽으로 털썩 젖혀지고 고개가 뒤로 꺾인다 (숨도 멎는다).
-        /// 앞으로 엎어지면 팔이 테이블을 뚫으므로 (플레이테스트 2차 의견) 뒤로 쓰러지게 했다. 뒤로 젖혀지면 손은 테이블 위로 들린다.
-        /// </summary>
         public IEnumerator Slump()
         {
             _breathing = false;
             yield return Move(0.22f, k =>
             {
-                float e = 1f - (1f - k) * (1f - k); // 맞는 순간 바로, 빠르게
+                float e = 1f - (1f - k) * (1f - k);
                 SetPose(Quaternion.Euler(-9f * e, 0f, 7f * e), new Vector3(0f, -0.04f * e, -0.04f * e));
                 SetHeadDroop(Quaternion.Euler(-34f * e, 6f * e, 20f * e));
             });
 
-            // 힘이 빠지며 조금 더 처진다
             yield return Move(0.35f, k =>
             {
                 float e = k * k * (3f - 2f * k);
@@ -114,7 +102,6 @@ namespace LastGamble.Presentation
             });
         }
 
-        /// <summary>고개를 목 아래쪽을 중심으로 돌린다 (쓰러졌을 때 고개가 꺾임).</summary>
         private void SetHeadDroop(Quaternion droop)
         {
             if (_head == null)
@@ -127,7 +114,6 @@ namespace LastGamble.Presentation
             _head.localRotation = droop * _headBaseRotation;
         }
 
-        /// <summary>모델(자식)의 자세를 바꾼다 (의자 = 이 오브젝트는 그대로). 회전은 엉덩이 높이를 중심으로 한다.</summary>
         private void SetPose(Quaternion pose, Vector3 offset)
         {
             Quaternion parentSpace = _activeBaseRotation * pose * Quaternion.Inverse(_activeBaseRotation);
@@ -150,20 +136,15 @@ namespace LastGamble.Presentation
             SetActive(reaper, false);
         }
 
-        /// <summary>
-        /// 진 상대가 의자째 어둠 속으로 끌려간다: 덜컥 뒤로 밀렸다가, 잠깐 멈칫한 뒤 점점 빨라지며 뒤로 넘어가듯 끌려가 사라진다.
-        /// </summary>
         public IEnumerator DragAway(float duration)
         {
             CaptureSeat();
             IsMoving = true;
-            Vector3 back = -(_seatRotation * Vector3.forward); // 의자 뒤쪽 (주인공 반대편)
+            Vector3 back = -(_seatRotation * Vector3.forward);
 
-            // 1. 덜컥 (무언가가 의자를 잡아챈다)
             yield return Move(0.14f, k => Pose(back, 0.09f * Smooth(k), -6f * Smooth(k), 0f, 0f));
             yield return new WaitForSeconds(0.35f);
 
-            // 2. 점점 빨라지며 어둠 속으로 (뒤로 기울고, 조금 흔들리며 가라앉는다)
             float drag = Mathf.Max(0.3f, duration - 0.5f);
             yield return Move(drag, k =>
             {
@@ -177,7 +158,6 @@ namespace LastGamble.Presentation
             IsMoving = false;
         }
 
-        /// <summary>다음 상대가 어둠 속에서 의자째 다가와 자리에 앉는다 (Show 다음에 부른다).</summary>
         public IEnumerator EmergeFromDarkness(float duration)
         {
             CaptureSeat();
@@ -257,7 +237,6 @@ namespace LastGamble.Presentation
         {
             if (_active != null)
             {
-                // 숨쉬기는 위로만 움직인다: 아래로 내려가면 테이블에 얹은 손이 테이블을 뚫는다 (플레이테스트 2차 의견)
                 float breath = _breathing ? (0.5f + 0.5f * Mathf.Sin(Time.time * 1.3f)) * breathAmount : 0f;
                 _active.localPosition = _activeBasePosition + _poseOffset + Vector3.up * breath;
             }

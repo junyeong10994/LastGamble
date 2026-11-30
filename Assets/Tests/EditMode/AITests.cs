@@ -12,14 +12,10 @@ namespace LastGamble.Tests
         private static readonly BetAction[] FacingRaiseActions = { BetAction.CheckCall, BetAction.Fold };
         private static readonly BetAction[] CheckOnly = { BetAction.CheckCall };
 
-        // ---------------------------------------------------------------
-        // 몬테카를로 승률 추정
-        // ---------------------------------------------------------------
 
         [Test]
         public void Estimate_UnbeatableHand_IsOne()
         {
-            // 사신 + 흰10, 공용 검10 → 사신의 패(합 30). 남은 카드로는 이길 수도 비길 수도 없다.
             double equity = HandStrengthEstimator.Estimate(new[] { Card.Reaper(0), Card.White(10) }, Card.Black(10), null, new GameRandom(1));
 
             Assert.That(equity, Is.EqualTo(1.0));
@@ -57,7 +53,6 @@ namespace LastGamble.Tests
         [Test]
         public void Estimate_KnownOpponentCard_IsUsedAsFact()
         {
-            // 상대 카드 중 사신 카드 2장을 이미 알고 있다면(엿봄) 내 승률은 크게 떨어진다
             Card[] hole = { Card.White(9), Card.Black(9) };
             double unknown = HandStrengthEstimator.Estimate(hole, Card.White(2), null, new GameRandom(4), 3000);
             double peeked = HandStrengthEstimator.Estimate(hole, Card.White(2), Card.Reaper(0), new GameRandom(4), 3000);
@@ -82,9 +77,6 @@ namespace LastGamble.Tests
             Assert.That(watch.ElapsedMilliseconds, Is.LessThan(200), "최악(사신 2장)에서도 한 번 결정이 0.2초 안에 끝나야 한다");
         }
 
-        // ---------------------------------------------------------------
-        // 성향 수치 (CLAUDE.md 5-2)
-        // ---------------------------------------------------------------
 
         [TestCase(OpponentId.Player2, 0.40, 0.75, 0.03)]
         [TestCase(OpponentId.Player3, 0.25, 0.50, 0.30)]
@@ -99,9 +91,6 @@ namespace LastGamble.Tests
             Assert.That(personality.BluffProbability, Is.EqualTo(bluff));
         }
 
-        // ---------------------------------------------------------------
-        // 행동 선택
-        // ---------------------------------------------------------------
 
         [Test]
         public void FacingRaise_WeakHand_Folds()
@@ -181,14 +170,11 @@ namespace LastGamble.Tests
             Assert.That(weak.Action, Is.EqualTo(BetAction.CheckCall));
         }
 
-        // ---------------------------------------------------------------
-        // 총알 룰렛 (CLAUDE.md 5-2): 판돈 보정, 리레이즈, 장전 수
-        // ---------------------------------------------------------------
 
         [Test]
         public void FacingRaise_MoreBulletsInPot_FoldsMoreEasily()
         {
-            AIPersonality personality = AIPersonality.Default(OpponentId.Player4); // 포기 기준 0.35
+            AIPersonality personality = AIPersonality.Default(OpponentId.Player4);
 
             Assert.That(AIBrain.FoldLine(personality, 0), Is.EqualTo(0.35).Within(1e-9));
             Assert.That(AIBrain.FoldLine(personality, 4), Is.EqualTo(0.41).Within(1e-9));
@@ -200,7 +186,7 @@ namespace LastGamble.Tests
         [Test]
         public void FacingRaise_VeryStrong_ReRaises()
         {
-            AIPersonality personality = AIPersonality.Default(OpponentId.Player4); // 레이즈 0.65 → 리레이즈 0.75
+            AIPersonality personality = AIPersonality.Default(OpponentId.Player4);
 
             Assert.That(AIBrain.Choose(0.80, true, AllActions, personality, new GameRandom(1)).Action, Is.EqualTo(BetAction.Raise));
             Assert.That(AIBrain.Choose(0.70, true, AllActions, personality, new GameRandom(1)).Action, Is.EqualTo(BetAction.CheckCall));
@@ -225,9 +211,9 @@ namespace LastGamble.Tests
         [Test]
         public void ChooseFoldShot_ShootsUnlessItEatsTheReserve()
         {
-            AIPersonality housewife = AIPersonality.Default(OpponentId.Player2); // 2발 남김, 끝내기 없음
-            AIPersonality thug = AIPersonality.Default(OpponentId.Player3); // 남김 0
-            AIPersonality businessman = AIPersonality.Default(OpponentId.Player4); // 1발 남김, 끝내기
+            AIPersonality housewife = AIPersonality.Default(OpponentId.Player2);
+            AIPersonality thug = AIPersonality.Default(OpponentId.Player3);
+            AIPersonality businessman = AIPersonality.Default(OpponentId.Player4);
 
             Assert.That(AIBrain.ChooseFoldShot(3, 1, 4, housewife), Is.EqualTo(1), "1발 쓰고도 2발이 남는다");
             Assert.That(AIBrain.ChooseFoldShot(2, 1, 4, housewife), Is.EqualTo(0), "남길 총알을 깎으면 쏘지 않는다");
@@ -238,7 +224,6 @@ namespace LastGamble.Tests
             Assert.That(AIBrain.ChooseFoldShot(5, 0, 4, thug), Is.EqualTo(0), "규칙상 쏠 수 없으면 0");
             Assert.That(AIBrain.ChooseFoldShot(0, 1, 1, thug), Is.EqualTo(0), "총알이 없으면 0");
 
-            // 최대 2발 (기본 규칙)
             Assert.That(AIBrain.ChooseFoldShot(5, 2, 4, thug), Is.EqualTo(2));
             Assert.That(AIBrain.ChooseFoldShot(4, 2, 4, housewife), Is.EqualTo(2), "2발 쓰고 2발 남김");
             Assert.That(AIBrain.ChooseFoldShot(3, 2, 4, housewife), Is.EqualTo(1), "남길 2발을 빼면 1발만");
@@ -264,7 +249,6 @@ namespace LastGamble.Tests
         [Test]
         public void AggressiveOpponent_RaisesMoreOften_ThanCautiousOne()
         {
-            // 같은 무작위 패들로 플레이어 3(공격적)과 플레이어 2(신중함)의 첫 행동을 비교
             int cautiousRaises = CountRaises(AIPersonality.Default(OpponentId.Player2));
             int aggressiveRaises = CountRaises(AIPersonality.Default(OpponentId.Player3));
 

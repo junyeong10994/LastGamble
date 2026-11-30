@@ -3,11 +3,6 @@ using UnityEngine;
 
 namespace LastGamble.Presentation
 {
-    /// <summary>
-    /// 테이블 위 배치 지점 모음 (카드 자리, 촛불 줄, 총알 줄, 판돈, 덱, 아이템, 리볼버). 씬 빌더가 만들고 연결한다.
-    /// 지점(Transform)을 옮기면 카드·촛불·총알이 놓이는 위치가 바뀐다.
-    /// 촛불·총알·아이템은 기준점에서 그 자리의 오른쪽(right)으로 줄을 짓고, 줄이 차면 자기 쪽(-forward)으로 다음 줄을 쌓는다.
-    /// </summary>
     public sealed class TableLayout : MonoBehaviour
     {
         [SerializeField] private Transform deck;
@@ -58,7 +53,6 @@ namespace LastGamble.Presentation
 
         private bool _useReaperDeck;
 
-        /// <summary>카드가 날아오는 덱 위치 (평소에는 딜러의 손, 사신전에서는 테이블 위).</summary>
         public Transform Deck => _useReaperDeck && reaperDeck != null ? reaperDeck : deck;
 
         public Transform Community => community;
@@ -73,7 +67,6 @@ namespace LastGamble.Presentation
 
         public Transform OpponentHead => opponentHead;
 
-        /// <summary>사신전이면 덱을 테이블 위(사신 옆)로 옮긴다.</summary>
         public void UseReaperDeck(bool use)
         {
             _useReaperDeck = use;
@@ -88,7 +81,6 @@ namespace LastGamble.Presentation
             return seat == Seat.Player ? playerCards[index] : opponentCards[index];
         }
 
-        /// <summary>순서 정하기 때 뽑은 카드를 놓는 자리.</summary>
         public Transform GetDrawSlot(Seat seat)
         {
             return seat == Seat.Player ? playerDraw : opponentDraw;
@@ -99,10 +91,6 @@ namespace LastGamble.Presentation
             return seat == Seat.Player ? playerCandles : opponentCandles;
         }
 
-        /// <summary>
-        /// index번째 촛불 위치. 5개씩 한 줄로 놓고, 넘치면 그 자리 쪽으로 다음 줄을 쌓는다.
-        /// 촛불은 꺼져도 자리에 남으므로 위치가 바뀌지 않는다.
-        /// </summary>
         public Vector3 GetCandlePosition(Seat seat, int index)
         {
             Transform anchor = GetCandleRow(seat);
@@ -113,7 +101,6 @@ namespace LastGamble.Presentation
             return anchor.position + anchor.right * x - anchor.forward * (row * candleRowSpacing);
         }
 
-        /// <summary>index번째 총알 위치 (세운 자세). 6발씩 줄, 넘치면 자기 쪽으로 다음 줄.</summary>
         public Vector3 GetBulletPosition(Seat seat, int index)
         {
             Transform anchor = seat == Seat.Player ? playerBullets : opponentBullets;
@@ -128,7 +115,6 @@ namespace LastGamble.Presentation
             return anchor.position + anchor.right * (column * bulletSpacing) - anchor.forward * (row * bulletRowSpacing);
         }
 
-        /// <summary>판돈 자리에서 index번째 총알 위치 (눕힌 자세, 격자 가운데 정렬).</summary>
         public Vector3 GetPotPosition(int index, int count)
         {
             int columns = Mathf.Max(1, potColumns);
@@ -141,7 +127,6 @@ namespace LastGamble.Presentation
             return pot.position + pot.right * x + pot.forward * z + Vector3.up * 0.0055f;
         }
 
-        /// <summary>index번째 아이템 위치. 4개씩 줄을 짓고, 넘치면 자기 쪽으로 다음 줄.</summary>
         public Vector3 GetItemPosition(Seat seat, int index)
         {
             Transform anchor = seat == Seat.Player ? playerItems : opponentItems;

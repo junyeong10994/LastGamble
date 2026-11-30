@@ -3,7 +3,6 @@ using UnityEngine;
 
 namespace LastGamble.Data
 {
-    /// <summary>아이템 지급 확률·보유 한도 (CLAUDE.md 4-8). 에디터에서 조정한다 (Assets/Data/ItemConfig.asset).</summary>
     [CreateAssetMenu(menuName = "Last Gamble/Item Config", fileName = "ItemConfig")]
     public sealed class ItemConfigAsset : ScriptableObject
     {

@@ -12,12 +12,6 @@ using Object = UnityEngine.Object;
 
 namespace LastGamble.EditorTools
 {
-    /// <summary>
-    /// 최종 제출용 신규 에셋(Assets/LastGambleArt) 적용 (DEVLOG 19):
-    /// FBX·PNG 임포트 설정 → URP 머티리얼 → 프리팹(Assets/LastGambleArt/Prefabs) → 카드 그림 22종 → 후처리 프로필.
-    /// 프리팹이 있으면 씬 빌더가 코드로 만든 모델 대신 프리팹을 쓴다 (BuildUtil.InstantiateOverride). 없으면 예전 모델 그대로.
-    /// 메뉴 Tools > Last Gamble > Setup Final Art, 명령줄 -executeMethod LastGamble.EditorTools.LastGambleArtSetup.Run
-    /// </summary>
     public static class LastGambleArtSetup
     {
         public const string Root = "Assets/LastGambleArt";
@@ -28,20 +22,17 @@ namespace LastGamble.EditorTools
         public const string PostProfilePath = Root + "/Lighting/LG_PostProfile.asset";
         private const string TextureDir = Root + "/Textures";
 
-        /// <summary>텍스처 임포트 설정 판. 설정을 바꾸면 올려서 다시 가져오게 한다.</summary>
         private const string ImportVersion = "LGArt-tex-1";
 
-        /// <summary>카드 그림: false면 52×72 원본, true면 520×720 확대본 (밉맵 사용).</summary>
         public const bool UseUpscaledCards = false;
 
-        /// <summary>테이블·소품 FBX와 바꿔 쓸 프리팹 이름.</summary>
         private static readonly (string Fbx, string Prefab, bool Shadows)[] Props =
         {
             ("GrimReaper/Reaper_Seated", "Opponent_Reaper", true),
             ("GrimReaper/Reaper_Dealer", "Dealer", true),
             ("Furniture/CasinoTable", "CasinoTable", true),
             ("Furniture/WoodenChair", "WoodenChair", true),
-            ("Props/CeilingLamp", "CeilingLamp", false), // 전구가 갓 안에 있어 그림자를 끄지 않으면 스스로 가린다
+            ("Props/CeilingLamp", "CeilingLamp", false),
             ("Props/Candle", "Candle", true),
             ("Props/CandleFlameFX", "CandleFlame", false),
             ("Props/AmmoToken", "AmmoToken", false),
@@ -51,7 +42,6 @@ namespace LastGamble.EditorTools
             ("Props/RevolverVisual", "RevolverVisual", false),
         };
 
-        /// <summary>인물: (폴더, FBX, 프리팹). 대전용은 루트 바로 아래 Head가 있는 착석 정지 모델.</summary>
         private static readonly (string Folder, string Fbx, string Prefab)[] Characters =
         {
             ("Housewife", "Housewife_Seated_Game", "Opponent_Player2"),
@@ -93,7 +83,6 @@ namespace LastGamble.EditorTools
             Debug.Log("[LGArt] 완료\n" + report);
         }
 
-        // ------------------------------------------------------------------ 텍스처
 
         private static void ConfigureTextures()
         {
@@ -108,7 +97,7 @@ namespace LastGamble.EditorTools
 
                 if (importer.userData == ImportVersion)
                 {
-                    continue; // 이미 이 설정으로 가져왔다 (다시 돌릴 때 시간 절약)
+                    continue;
                 }
 
                 string file = System.IO.Path.GetFileNameWithoutExtension(path);
@@ -117,7 +106,7 @@ namespace LastGamble.EditorTools
                 importer.sRGBTexture = true;
                 importer.wrapMode = TextureWrapMode.Repeat;
                 importer.mipmapEnabled = true;
-                importer.filterMode = FilterMode.Point; // 로파이: 픽셀이 뭉개지지 않고 거칠게
+                importer.filterMode = FilterMode.Point;
                 importer.anisoLevel = 0;
                 importer.maxTextureSize = 1024;
                 importer.textureCompression = TextureImporterCompression.Compressed;
@@ -126,7 +115,6 @@ namespace LastGamble.EditorTools
 
                 if (path.StartsWith(CardDir))
                 {
-                    // 카드: 숫자 가독성 우선 (압축 없음, Clamp). 52×72는 밉맵 없이, 확대본은 밉맵으로 축소 시 깜빡임을 줄인다
                     importer.wrapMode = TextureWrapMode.Clamp;
                     importer.npotScale = TextureImporterNPOTScale.None;
                     importer.textureCompression = TextureImporterCompression.Uncompressed;
@@ -142,12 +130,12 @@ namespace LastGamble.EditorTools
                 }
                 else if (file.Contains("MetallicSmoothness"))
                 {
-                    importer.sRGBTexture = false; // 데이터 텍스처: R = Metallic, A = Smoothness
+                    importer.sRGBTexture = false;
                     importer.filterMode = FilterMode.Bilinear;
                 }
                 else if (path.StartsWith(TextureDir))
                 {
-                    importer.maxTextureSize = 512; // 작은 소품·가구 (사신 로브만 1024)
+                    importer.maxTextureSize = 512;
                     if (file.StartsWith("Robe") || file.StartsWith("Cloth"))
                     {
                         importer.maxTextureSize = 1024;
@@ -169,11 +157,9 @@ namespace LastGamble.EditorTools
             return texture;
         }
 
-        // ------------------------------------------------------------------ 머티리얼
 
         private static Shader LitShader => Shader.Find("Universal Render Pipeline/Lit") ?? throw new InvalidOperationException("URP Lit 셰이더가 없다.");
 
-        /// <summary>FBX 머티리얼 이름별 URP/Lit 설정 (설명서 2장 값: 천 0.1~0.2, 나무·가죽 0.15~0.3, 낡은 금속 0.45~0.7 / 0.22~0.35).</summary>
         private static Dictionary<string, Material> BuildSharedMaterials()
         {
             var specs = new (string Name, float Metallic, float Smoothness, bool DoubleSided)[]
@@ -187,11 +173,10 @@ namespace LastGamble.EditorTools
                 ("Wax", 0f, 0.22f, false), ("Wick", 0f, 0.04f, false), ("ShadeInside", 0f, 0.2f, true),
             };
 
-            // 사신: 후드 안과 얼굴은 거의 보이지 않게, 로브는 검은색에 가깝게 (게임 조명 아래에서 갈색으로 떠 보였다)
             var tints = new Dictionary<string, float>
             {
                 { "Robe", 0.42f }, { "ClothEdge", 0.5f }, { "ClothBlack", 0.4f }, { "FaceShadow", 0.3f }, { "HoodVoid", 0.12f }, { "MouthShadow", 0.25f },
-                { "ShadeInside", 0.5f }, // 전등 갓 안쪽이 화면 위에서 너무 밝게 보였다
+                { "ShadeInside", 0.5f },
             };
 
             var materials = new Dictionary<string, Material>();
@@ -206,7 +191,6 @@ namespace LastGamble.EditorTools
                 materials[spec.Name] = material;
             }
 
-            // 발광: 바탕은 검게 두고 Emission만 (조명을 받아 번들거리지 않게). HDR 값이라 약한 Bloom에 걸린다
             materials["Eyes_Emission"] = Emissive("LGA_Eyes_Emission", Tex(TextureDir + "/Eyes_Emission_BaseColor.png"), new Color(1f, 0.07f, 0.03f) * 5f);
             materials["Flame_Emission"] = Emissive("LGA_Flame_Emission", Tex(TextureDir + "/Flame_Emission_BaseColor.png"), new Color(1f, 0.52f, 0.16f) * 2.4f);
             materials["Flame_Core_Emission"] = Emissive("LGA_Flame_Core_Emission", Tex(TextureDir + "/Flame_Core_Emission_BaseColor.png"), new Color(1f, 0.82f, 0.45f) * 3.2f);
@@ -217,13 +201,12 @@ namespace LastGamble.EditorTools
         private static Material CharacterMaterial(string folder)
         {
             string dir = Root + "/Characters/" + folder + "/Textures/" + folder;
-            // 양면: 리메시 결과에 작은 구멍(가슴 장신구 등)이 있어 뒷면이 비치면 검게 뚫려 보인다
             Material material = Lit("LGA_" + folder, Tex(dir + "_BaseColor.png"), 0f, 0.35f, true);
             material.SetTexture("_BumpMap", Tex(dir + "_Normal.png"));
             material.SetFloat("_BumpScale", 0.8f);
             material.EnableKeyword("_NORMALMAP");
             material.SetTexture("_MetallicGlossMap", Tex(dir + "_MetallicSmoothness_URP.png"));
-            material.SetFloat("_SmoothnessTextureChannel", 0f); // Metallic Alpha
+            material.SetFloat("_SmoothnessTextureChannel", 0f);
             material.EnableKeyword("_METALLICSPECGLOSSMAP");
             EditorUtility.SetDirty(material);
             return material;
@@ -236,10 +219,10 @@ namespace LastGamble.EditorTools
             material.SetTexture("_BaseMap", baseMap);
             material.SetColor("_BaseColor", Color.white);
             material.SetFloat("_Metallic", metallic);
-            material.SetFloat("_Smoothness", smoothness); // 금속·광택 맵이 있으면 알파에 곱하는 배율
+            material.SetFloat("_Smoothness", smoothness);
             material.SetFloat("_Cull", doubleSided ? 0f : 2f);
             material.doubleSidedGI = doubleSided;
-            material.SetFloat("_EnvironmentReflections", 0f); // 반사 제거 (지하 도박장에 비칠 하늘이 없다)
+            material.SetFloat("_EnvironmentReflections", 0f);
             material.EnableKeyword("_ENVIRONMENTREFLECTIONS_OFF");
             material.SetTexture("_BumpMap", null);
             material.DisableKeyword("_NORMALMAP");
@@ -267,9 +250,7 @@ namespace LastGamble.EditorTools
             return material;
         }
 
-        // ------------------------------------------------------------------ 모델
 
-        /// <summary>단위 변환(cm → m)·축 변환, 애니메이션·콜라이더 끔, FBX 머티리얼을 URP 머티리얼로 다시 연결.</summary>
         private static void ConfigureModel(string path, bool skinned, Dictionary<string, Material> byName, Material all)
         {
             var importer = (ModelImporter)AssetImporter.GetAtPath(path);
@@ -280,7 +261,7 @@ namespace LastGamble.EditorTools
 
             if (importer.userData == ImportVersion)
             {
-                return; // 이미 이 설정으로 가져왔고 머티리얼 연결도 되어 있다 (머티리얼 값은 에셋에서 바뀐다)
+                return;
             }
 
             importer.userData = ImportVersion;
@@ -325,7 +306,6 @@ namespace LastGamble.EditorTools
             importer.SaveAndReimport();
         }
 
-        /// <summary>모델을 풀어(언팩) 프리팹으로 저장한다. Animator는 지운다 (OpponentView가 루트·Head를 직접 움직인다).</summary>
         private static void MakePrefab(string fbxPath, string prefabName, bool shadows, StringBuilder report)
         {
             var model = AssetDatabase.LoadAssetAtPath<GameObject>(fbxPath);
@@ -339,9 +319,6 @@ namespace LastGamble.EditorTools
                 Object.DestroyImmediate(animator);
             }
 
-            // 제작 도구(오른손 좌표)에서 +Z가 앞이던 모델이 Unity로 오면 앞이 -Z가 된다 (임포트 결과 Z 범위가 뒤집힘).
-            // 루트는 그대로 두고 바로 아래 자식들만 Y축으로 180도 돌려, 기존 코드의 약속대로 모델 로컬 +Z가 앞(테이블 쪽)이 되게 한다.
-            // 루트를 돌리면 OpponentView의 젖혀짐·쓰러짐 방향(모델 로컬 기준)이 거꾸로 되어 테이블 쪽으로 쓰러진다.
             Quaternion turn = Quaternion.Euler(0f, 180f, 0f);
             foreach (Transform child in instance.transform)
             {
@@ -401,9 +378,7 @@ namespace LastGamble.EditorTools
             Object.DestroyImmediate(instance);
         }
 
-        // ------------------------------------------------------------------ 카드
 
-        /// <summary>카드 22종 (흰 1~10, 검 1~10, 사신 2장은 같은 그림) + 공통 뒷면. Card.Id 순서로 넣는다.</summary>
         private static void BuildCardArt()
         {
             string dir = UseUpscaledCards ? CardDir + "/Upscaled_520x720" : CardDir;
@@ -419,9 +394,7 @@ namespace LastGamble.EditorTools
             EditorUtility.SetDirty(cardArt);
         }
 
-        // ------------------------------------------------------------------ 후처리
 
-        /// <summary>로파이 공포 톤: 필름 그레인, 비네트, 약한 Bloom(눈·불꽃·전구만), 낮은 채도·조금 높은 대비.</summary>
         private static void BuildPostProfile()
         {
             var profile = AssetDatabase.LoadAssetAtPath<VolumeProfile>(PostProfilePath);
@@ -475,7 +448,6 @@ namespace LastGamble.EditorTools
             AssetDatabase.AddObjectToAsset(component, profile);
         }
 
-        /// <summary>씬에 전역 후처리 볼륨을 두고 카메라의 후처리를 켠다 (프로필이 없으면 아무것도 하지 않는다).</summary>
         internal static void AddPostProcessing(Camera camera)
         {
             var profile = AssetDatabase.LoadAssetAtPath<VolumeProfile>(PostProfilePath);

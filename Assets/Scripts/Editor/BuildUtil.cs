@@ -8,14 +8,12 @@ using Object = UnityEngine.Object;
 
 namespace LastGamble.EditorTools
 {
-    /// <summary>씬 빌더 공용 도우미: 폴더, 기본 도형, 참조 연결, UI 생성, 텍스처·머티리얼 에셋.</summary>
     internal static class BuildUtil
     {
         public static readonly Color TextColor = new Color(0.92f, 0.87f, 0.78f);
         public static readonly Color DimTextColor = new Color(0.62f, 0.58f, 0.52f);
         public static readonly Color AccentColor = new Color(0.96f, 0.76f, 0.46f);
 
-        // ----------------------------------------------------------------- 폴더 / 경로
 
         public static void EnsureFolder(string path)
         {
@@ -34,7 +32,6 @@ namespace LastGamble.EditorTools
             return Path.Combine(Directory.GetParent(Application.dataPath).FullName, assetPath);
         }
 
-        // ----------------------------------------------------------------- 오브젝트
 
         public static GameObject Empty(string name, Transform parent, Vector3 localPosition, Vector3? localEuler = null)
         {
@@ -58,7 +55,6 @@ namespace LastGamble.EditorTools
             return go;
         }
 
-        /// <summary>두 점을 잇는 캡슐 (팔 등).</summary>
         public static GameObject Limb(string name, Transform parent, Vector3 from, Vector3 to, float thickness, Material material)
         {
             Vector3 direction = to - from;
@@ -79,10 +75,6 @@ namespace LastGamble.EditorTools
             return light;
         }
 
-        /// <summary>
-        /// 교체용 모델 프리팹이 있으면 그것을 쓴다: 최종 에셋(Assets/LastGambleArt/Prefabs/{name}.prefab, DEVLOG 19)을 먼저,
-        /// 없으면 Assets/Art/Models/{name}.prefab. 둘 다 없으면 null (코드로 만든 모델을 쓴다).
-        /// </summary>
         public static GameObject InstantiateOverride(string name, Transform parent)
         {
             var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(LastGambleArtSetup.PrefabDir + "/" + name + ".prefab")
@@ -97,7 +89,6 @@ namespace LastGamble.EditorTools
             return instance;
         }
 
-        /// <summary>코드로 만든 UI는 Default 레이어라서 UI 레이어로 바꿔 준다.</summary>
         public static void SetLayerRecursively(GameObject root, int layer)
         {
             root.layer = layer;
@@ -107,7 +98,6 @@ namespace LastGamble.EditorTools
             }
         }
 
-        // ----------------------------------------------------------------- 직렬화 필드 연결
 
         public static void Wire(Object target, string property, Object value)
         {
@@ -155,7 +145,6 @@ namespace LastGamble.EditorTools
             return prop;
         }
 
-        // ----------------------------------------------------------------- UI
 
         public static RectTransform Rect(string name, Transform parent, Vector2 anchorMin, Vector2 anchorMax, Vector2 pivot, Vector2 anchoredPosition, Vector2 sizeDelta)
         {
@@ -255,7 +244,6 @@ namespace LastGamble.EditorTools
             return button;
         }
 
-        // ----------------------------------------------------------------- 에셋
 
         public static Material GetOrCreateMaterial(string path, Shader shader)
         {
@@ -285,7 +273,6 @@ namespace LastGamble.EditorTools
             return asset;
         }
 
-        /// <summary>런타임에 만든 텍스처를 PNG 에셋으로 저장하고 로파이 설정(Point, 밉맵 없음)으로 가져온다.</summary>
         public static Texture2D SaveTexture(Texture2D texture, string path, TextureWrapMode wrap)
         {
             return SaveTexture(texture, path, wrap, false);
