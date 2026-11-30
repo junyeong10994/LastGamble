@@ -54,11 +54,22 @@ namespace LastGamble.EditorTools
             // 포커 테이블 귀퉁이와 촛불 하나
             Transform environment = Empty("Environment", null, Vector3.zero).transform;
             Prim(PrimitiveType.Plane, "Floor", environment, Vector3.zero, new Vector3(2f, 1f, 2f), art.Floor);
-            TableModelBuilder.Build(environment, art, GameSceneBuilder.TableSurfaceY);
+            GameSceneBuilder.BuildTable(environment, art);
             Transform candle = Empty("Candle", environment, new Vector3(-0.12f, GameSceneBuilder.TableSurfaceY, -0.2f)).transform;
-            Prim(PrimitiveType.Cylinder, "Body", candle, new Vector3(0f, 0.05f, 0f), new Vector3(0.032f, 0.05f, 0.032f), art.Wax);
-            GameObject flame = Prim(PrimitiveType.Sphere, "Flame", candle, new Vector3(0f, 0.12f, 0f), new Vector3(0.016f, 0.032f, 0.016f), art.Flame);
-            flame.GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.Off;
+            GameObject candleModel = InstantiateOverride("Candle", candle);
+            if (candleModel != null)
+            {
+                // 최종 에셋 촛불 (본체 + 따로 둔 불꽃, DEVLOG 19). 타이틀에서는 조금 크게
+                candle.localScale = Vector3.one * 1.25f;
+                GameObject flameModel = InstantiateOverride("CandleFlame", candle);
+                flameModel.transform.localPosition = new Vector3(0f, 0.096f, 0f);
+            }
+            else
+            {
+                Prim(PrimitiveType.Cylinder, "Body", candle, new Vector3(0f, 0.05f, 0f), new Vector3(0.032f, 0.05f, 0.032f), art.Wax);
+                GameObject flame = Prim(PrimitiveType.Sphere, "Flame", candle, new Vector3(0f, 0.12f, 0f), new Vector3(0.016f, 0.032f, 0.016f), art.Flame);
+                flame.GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.Off;
+            }
             Prim(PrimitiveType.Cube, "Deck", environment, new Vector3(0.12f, GameSceneBuilder.TableSurfaceY + 0.012f, -0.27f), new Vector3(0.1f, 0.024f, 0.14f), art.Robe, new Vector3(0f, 18f, 0f));
 
             GameObject glow = Empty("CandleLight", environment, new Vector3(-0.12f, 0.92f, -0.23f));
@@ -76,6 +87,7 @@ namespace LastGamble.EditorTools
             camera.farClipPlane = 20f;
             cameraGo.transform.LookAt(new Vector3(0.05f, 0.8f, -0.2f));
             cameraGo.AddComponent<AudioListener>();
+            LastGambleArtSetup.AddPostProcessing(camera);
 
             // 타이틀: 낮은 드론만 (심전도 소리 없음)
             var audio = Empty("Audio", null, Vector3.zero).AddComponent<AudioDirector>();
@@ -151,9 +163,22 @@ namespace LastGamble.EditorTools
             var kinds = new[] { CharacterKind.Protagonist, CharacterKind.Player2, CharacterKind.Player3, CharacterKind.Player4, CharacterKind.Reaper };
             var ids = new[] { CharacterId.Protagonist, CharacterId.Player2, CharacterId.Player3, CharacterId.Player4, CharacterId.Reaper };
             var models = new Object[kinds.Length];
+            // 최종 에셋 인물 (주인공은 무릎에 손을 둔 타이틀용 착석 모델, 상대는 대전용 착석 모델, DEVLOG 19). 없으면 코드로 만든 인물
+            var prefabs = new[] { "Protagonist_Title", "Opponent_Player2", "Opponent_Player3", "Opponent_Player4", "Opponent_Reaper" };
             for (int i = 0; i < kinds.Length; i++)
             {
-                GameObject model = CharacterModelBuilder.BuildSeated(kinds[i], kinds[i].ToString(), studio, art, true);
+                GameObject model;
+                if (LastGambleArtSetup.LoadPrefab(prefabs[i]) != null)
+                {
+                    model = Empty(kinds[i].ToString(), studio, Vector3.zero);
+                    GameSceneBuilder.BuildChair(model.transform, art);
+                    InstantiateOverride(prefabs[i], model.transform);
+                }
+                else
+                {
+                    model = CharacterModelBuilder.BuildSeated(kinds[i], kinds[i].ToString(), studio, art, true);
+                }
+
                 model.SetActive(false);
                 models[i] = model;
             }

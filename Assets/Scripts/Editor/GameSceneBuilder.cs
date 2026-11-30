@@ -114,11 +114,12 @@ namespace LastGamble.EditorTools
             Transform environment = Empty("Environment", null, Vector3.zero).transform;
             Prim(PrimitiveType.Plane, "Floor", environment, Vector3.zero, new Vector3(2f, 1f, 2f), art.Floor);
 
-            // 타원형 포커 테이블 (참고 사진 느낌, 더 어둡고 칙칙하게)
-            TableModelBuilder.Build(environment, art, TableSurfaceY);
+            // 타원형 포커 테이블 (참고 사진 느낌, 더 어둡고 칙칙하게). 최종 에셋(녹색 카지노 테이블 FBX)이 있으면 그것을 쓴다 (DEVLOG 19)
+            BuildTable(environment, art);
 
-            // 테이블 위에 낮게 매달린 조명 하나 (CLAUDE.md 6-2)
-            Light spotLight = TableModelBuilder.BuildLamp(environment, art, new Vector3(0f, 0f, -0.1f), LampShadeBottomY, out GameObject _);
+            // 테이블 위에 낮게 매달린 조명 하나 (CLAUDE.md 6-2). 최종 에셋(산업용 천장 전등)이 있으면 외형만 바꾸고 빛은 그대로
+            Light spotLight = TableModelBuilder.BuildLamp(environment, art, new Vector3(0f, 0f, -0.1f), LampShadeBottomY, out GameObject lampRoot);
+            ApplyLampModel(lampRoot);
             spotLight.gameObject.AddComponent<LampFlicker>();
             refs.Lamp = spotLight;
 
@@ -130,6 +131,53 @@ namespace LastGamble.EditorTools
             refs.PlayerGlow = Glow("PlayerCandleGlow", environment, new Vector3(-0.44f, 0.95f, -0.38f), 1.0f);
             refs.OpponentGlow = Glow("OpponentCandleGlow", environment, new Vector3(0.44f, 0.98f, 0.4f), 1.4f);
             refs.PotGlow = Glow("PotCandleGlow", environment, new Vector3(-0.24f, 0.92f, 0f), 0.8f);
+        }
+
+        /// <summary>테이블: 최종 에셋 CasinoTable 프리팹(펠트 Y 0.7668, 레일 윗면 Y 0.826, 기존과 같은 크기) 또는 코드로 만든 테이블.</summary>
+        internal static void BuildTable(Transform environment, GameArt art)
+        {
+            GameObject table = InstantiateOverride("CasinoTable", environment);
+            if (table != null)
+            {
+                table.name = "Table";
+                return;
+            }
+
+            TableModelBuilder.Build(environment, art, TableSurfaceY);
+        }
+
+        /// <summary>전등 외형만 최종 에셋 CeilingLamp로 바꾼다. SpotLight·LampFlicker(실제 빛)는 그대로 둔다.</summary>
+        internal static void ApplyLampModel(GameObject lampRoot)
+        {
+            GameObject model = InstantiateOverride("CeilingLamp", lampRoot.transform);
+            if (model == null)
+            {
+                return;
+            }
+
+            model.transform.localPosition = Vector3.zero;
+            foreach (string part in new[] { "Cord", "Shade", "ShadeInner", "Bulb" })
+            {
+                Transform old = lampRoot.transform.Find(part);
+                if (old != null)
+                {
+                    Object.DestroyImmediate(old.gameObject);
+                }
+            }
+        }
+
+        /// <summary>의자: 최종 에셋 WoodenChair(좌판 윗면 Y 0.473) 또는 코드로 만든 의자.</summary>
+        internal static void BuildChair(Transform parent, GameArt art)
+        {
+            GameObject chair = InstantiateOverride("WoodenChair", parent);
+            if (chair != null)
+            {
+                chair.name = "Chair";
+                chair.transform.localPosition = Vector3.zero;
+                return;
+            }
+
+            CharacterModelBuilder.BuildChair(parent, art);
         }
 
         private static Light Glow(string name, Transform parent, Vector3 position, float range)
@@ -146,7 +194,7 @@ namespace LastGamble.EditorTools
 
             // 맞은편 자리 (로컬 +z가 주인공 쪽): 의자에 앉은 상대 (플레이테스트 피드백: 참고 사진 느낌의 모델)
             Transform seat = Empty("OpponentSeat", characters, new Vector3(0f, 0f, OpponentSeatZ), new Vector3(0f, 180f, 0f)).transform;
-            CharacterModelBuilder.BuildChair(seat, art);
+            BuildChair(seat, art);
             var view = seat.gameObject.AddComponent<OpponentView>();
             GameObject player2 = InstantiateOverride("Opponent_Player2", seat) ?? CharacterModelBuilder.BuildSeated(CharacterKind.Player2, "Player2", seat, art, false);
             GameObject player3 = InstantiateOverride("Opponent_Player3", seat) ?? CharacterModelBuilder.BuildSeated(CharacterKind.Player3, "Player3", seat, art, false);
@@ -174,7 +222,8 @@ namespace LastGamble.EditorTools
 
             // 어둠 속 실루엣이 겨우 보이도록 뒤에서 비추는 아주 약한 붉은 빛
             GameObject rim = Empty("DealerRimLight", dealerModel.transform, new Vector3(0.3f, 1.95f, -0.5f));
-            AddLight(rim, LightType.Point, new Color(0.6f, 0.24f, 0.22f), 0.45f, 1.5f, LightShadows.None);
+            // 최종 에셋 사신은 검은 로브라 0.45에서는 손과 눈만 보였다 → 윤곽이 겨우 보이게 조금 올림
+            AddLight(rim, LightType.Point, new Color(0.6f, 0.24f, 0.22f), LastGambleArtSetup.LoadPrefab("Dealer") != null ? 0.85f : 0.45f, 1.5f, LightShadows.None);
 
             // 사신전: 사신이 맞은편에 앉으므로 덱은 사신의 오른손 옆 테이블 위에 놓인다
             refs.ReaperDeckAnchor = Empty("ReaperDeckAnchor", characters, new Vector3(-0.27f, TableSurfaceY + 0.014f, 0.4f), new Vector3(0f, 196f, 0f)).transform;
@@ -267,6 +316,7 @@ namespace LastGamble.EditorTools
             camera.farClipPlane = 25f;
             go.transform.LookAt(CameraLookAt);
             go.AddComponent<AudioListener>();
+            LastGambleArtSetup.AddPostProcessing(camera); // 필름 그레인·비네트·약한 Bloom·저채도 (DEVLOG 19)
             var director = go.AddComponent<CameraDirector>();
             Wire(director, "lamp", refs.Lamp);
             Wire(director, "lampFlicker", refs.Lamp.GetComponent<LampFlicker>());
@@ -291,8 +341,10 @@ namespace LastGamble.EditorTools
             GameObject doorGlow = Empty("DoorGlow", stage, new Vector3(0f, 1.4f, 4.9f));
             AddLight(doorGlow, LightType.Point, new Color(1f, 0.72f, 0.45f), 2.2f, 6f, LightShadows.Soft);
 
-            // 걸어가는 뒷모습 (카메라 반대쪽을 본다): 조끼를 입은 회사원
-            CharacterModelBuilder.BuildWalkingProtagonist("Protagonist", stage, art).transform.localPosition = new Vector3(0.1f, 0f, 2.6f);
+            // 걸어가는 뒷모습 (카메라 반대쪽 +z의 문을 본다): 최종 에셋 주인공(한 걸음 내디딘 정지 모델) 또는 코드로 만든 회사원
+            GameObject walker = InstantiateOverride("Protagonist_Ending", stage) ?? CharacterModelBuilder.BuildWalkingProtagonist("Protagonist", stage, art);
+            walker.name = "Protagonist";
+            walker.transform.localPosition = new Vector3(0.1f, 0f, 2.6f);
 
             Transform anchor = Empty("EndingCamera", stage, new Vector3(0f, 1.45f, -1.3f)).transform;
             anchor.LookAt(stage.position + new Vector3(0f, 1.25f, 4f));
@@ -541,7 +593,11 @@ namespace LastGamble.EditorTools
             var tableView = refs.Layout.gameObject.AddComponent<TableView>();
             Wire(tableView, "audioDirector", refs.Audio);
             Wire(tableView, "layout", refs.Layout);
-            Wire(tableView, "cardArt", art.CardArt);
+            // 카드 그림: 최종 에셋 22종(CardArt_LastGamble)이 있으면 그것을, 없으면 코드로 그린 카드.
+            // 예전에는 빌드 도중 CardArt 에셋이 다시 읽혀 art.CardArt 참조가 끊겨 씬에 비어(fileID 0) 저장됐다 → 경로로 다시 읽어 연결한다
+            var cardArt = AssetDatabase.LoadAssetAtPath<CardArt>(LastGambleArtSetup.CardArtPath)
+                ?? AssetDatabase.LoadAssetAtPath<CardArt>(GameArtBuilder.DataDir + "/CardArt.asset");
+            Wire(tableView, "cardArt", cardArt);
             Wire(tableView, "cardFaceMaterial", art.CardFace);
             Wire(tableView, "cardEdgeMaterial", art.CardEdge);
             Wire(tableView, "waxMaterial", art.Wax);
@@ -553,6 +609,16 @@ namespace LastGamble.EditorTools
             Wire(tableView, "opponentGlow", refs.OpponentGlow);
             Wire(tableView, "potGlow", refs.PotGlow);
             refs.Table = tableView;
+
+            // 최종 에셋 소품 외형: 아이템·총알·촛불·리볼버 (기본 도형 Renderer만 끄고 FBX 프리팹을 붙인다)
+            var visuals = refs.Layout.gameObject.AddComponent<LastGambleAssetVisuals>();
+            Wire(visuals, "lighter", LastGambleArtSetup.LoadPrefab("Lighter"));
+            Wire(visuals, "cigarettePack", LastGambleArtSetup.LoadPrefab("CigarettePack"));
+            Wire(visuals, "stimulant", LastGambleArtSetup.LoadPrefab("VitaBTonic"));
+            Wire(visuals, "ammoToken", LastGambleArtSetup.LoadPrefab("AmmoToken"));
+            Wire(visuals, "candle", LastGambleArtSetup.LoadPrefab("Candle"));
+            Wire(visuals, "candleFlame", LastGambleArtSetup.LoadPrefab("CandleFlame"));
+            Wire(visuals, "revolver", LastGambleArtSetup.LoadPrefab("RevolverVisual"));
         }
 
         private static void BuildSystems(SceneRefs refs)

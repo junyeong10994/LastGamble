@@ -84,6 +84,98 @@ namespace LastGamble.EditorTools
             CaptureUtil.Capture(camera, System.IO.Path.Combine(directory, "dealer.png"), 800, 900);
         }
 
+        /// <summary>최종 에셋 적용 (DEVLOG 19): 임포트·머티리얼·프리팹·카드·후처리를 만든 뒤 두 씬을 다시 만든다.</summary>
+        public static void SetupFinalArt()
+        {
+            LastGambleArtSetup.Run();
+            BuildTools.BuildAllScenes();
+        }
+
+        /// <summary>SetupFinalArt 다음에 CaptureFinalArt.</summary>
+        public static void SetupAndCaptureFinalArt()
+        {
+            SetupFinalArt();
+            CaptureFinalArt();
+        }
+
+        /// <summary>
+        /// 최종 에셋 확인용 정지 화면 (에디터 모드, 씬은 저장하지 않음): 게임 시점의 상대 4명, 옆에서 본 착석·테이블 간격,
+        /// 딜러, 엔딩, 타이틀, 캐릭터 소개 사진. -captureDir 폴더에 PNG를 남긴다.
+        /// </summary>
+        public static void CaptureFinalArt()
+        {
+            string directory = CaptureUtil.GetCommandLineArg("-captureDir") ?? "Temp/FinalArt";
+            EditorSceneManager.OpenScene(GameSceneBuilder.ScenePath);
+            foreach (Canvas canvas in Object.FindObjectsByType<Canvas>(FindObjectsSortMode.None))
+            {
+                // 저해상도 화면(LowResView)만 남기고 HUD·버튼은 숨긴다
+                foreach (Transform child in canvas.transform)
+                {
+                    child.gameObject.SetActive(child.name == "LowResView");
+                }
+            }
+
+            Camera camera = Camera.main;
+            var view = Object.FindFirstObjectByType<LastGamble.Presentation.OpponentView>();
+            var so = new UnityEditor.SerializedObject(view);
+            string[] fields = { "player2", "player3", "player4", "reaper" };
+            var models = new GameObject[fields.Length];
+            for (int i = 0; i < fields.Length; i++)
+            {
+                models[i] = (GameObject)so.FindProperty(fields[i]).objectReferenceValue;
+            }
+
+            Vector3 home = camera.transform.position;
+            Quaternion homeRotation = camera.transform.rotation;
+            for (int i = 0; i < fields.Length; i++)
+            {
+                for (int j = 0; j < models.Length; j++)
+                {
+                    models[j].SetActive(i == j);
+                }
+
+                camera.transform.SetPositionAndRotation(home, homeRotation);
+                CaptureUtil.Capture(camera, System.IO.Path.Combine(directory, "seat-" + fields[i] + ".png"));
+                camera.transform.position = new Vector3(1.45f, 1.05f, 0.95f);
+                camera.transform.LookAt(new Vector3(0f, 0.85f, 0.85f));
+                CaptureUtil.Capture(camera, System.IO.Path.Combine(directory, "side-" + fields[i] + ".png"));
+                camera.transform.position = new Vector3(0.05f, 1.32f, 0.35f);
+                camera.transform.LookAt(new Vector3(0f, 1.3f, 1.0f));
+                CaptureUtil.Capture(camera, System.IO.Path.Combine(directory, "face-" + fields[i] + ".png"));
+            }
+
+            Transform dealer = GameObject.Find("Dealer").transform;
+            camera.transform.position = dealer.position + new Vector3(0.9f, 1.25f, -0.9f);
+            camera.transform.LookAt(dealer.position + new Vector3(0f, 1.15f, 0f));
+            CaptureUtil.Capture(camera, System.IO.Path.Combine(directory, "dealer.png"));
+
+            Transform ending = GameObject.Find("EndingCamera").transform;
+            camera.transform.SetPositionAndRotation(ending.position, ending.rotation);
+            RenderSettings.fogDensity = 0.12f; // 엔딩에서는 GameFlowManager가 안개를 옅게 한다 (endingFogDensity)
+            CaptureUtil.Capture(camera, System.IO.Path.Combine(directory, "ending.png"));
+
+            EditorSceneManager.OpenScene(TitleSceneBuilder.ScenePath);
+            CaptureUtil.Capture(Camera.main, System.IO.Path.Combine(directory, "title.png"));
+            foreach (Canvas canvas in Object.FindObjectsByType<Canvas>(FindObjectsSortMode.None))
+            {
+                canvas.gameObject.SetActive(false);
+            }
+
+            var studio = Object.FindFirstObjectByType<LastGamble.Presentation.PortraitStudio>();
+            var studioSo = new UnityEditor.SerializedObject(studio);
+            UnityEditor.SerializedProperty list = studioSo.FindProperty("models");
+            var portraitCamera = (Camera)studioSo.FindProperty("portraitCamera").objectReferenceValue;
+            for (int i = 0; i < list.arraySize; i++)
+            {
+                for (int j = 0; j < list.arraySize; j++)
+                {
+                    ((GameObject)list.GetArrayElementAtIndex(j).objectReferenceValue).SetActive(i == j);
+                }
+
+                CaptureUtil.Capture(portraitCamera, System.IO.Path.Combine(directory, "portrait-" + i + ".png"), 640, 800);
+            }
+        }
+
         /// <summary>UI가 어떻게 보이는지 확인하기 위한 예시 내용.</summary>
         private static void ShowUiPreview()
         {
