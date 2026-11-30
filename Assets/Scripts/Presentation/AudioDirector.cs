@@ -1,120 +1,84 @@
+using System.Collections;
 using LastGamble.Core;
+using LastGamble.Data;
+using LastGamble.Game;
 using UnityEngine;
 
 namespace LastGamble.Presentation
 {
-    /// <summary>
-    /// 소리 연출 (CLAUDE.md 6-5, 11-2): 앰비언트 드론, 카드·촛불 효과음, 심장 소리, 멀리서 들리는 심전도 "삐-" 소리, 사신 대사 효과음.
-    /// 심전도 소리는 평소 느리고 희미하다가 주인공 촛불이 줄수록 빨라지고 커진다 (현실의 혼수상태를 소리로만 암시).
-    /// </summary>
     public sealed class AudioDirector : MonoBehaviour
     {
+        private enum Stage { Title, Gambling, ReaperEntrance, Reaper, Ending, Silent }
+
         [SerializeField, Range(0f, 1f)] private float masterVolume = 0.85f;
-        [Tooltip("심전도 소리 사용 (타이틀 화면에서는 끈다)")]
         [SerializeField] private bool ecgEnabled = true;
-        [Tooltip("앰비언트 드론 기본 음량")]
         [SerializeField, Range(0f, 1f)] private float droneVolume = 0.22f;
 
-        private AudioSource _ambient;
-        private AudioSource _ecg;
-        private AudioSource _heart;
-        private AudioSource _sfx;
-        private AudioSource _voice;
-        private AudioClip _card;
-        private AudioClip _flip;
-        private AudioClip _candle;
-        private AudioClip _extinguish;
-        private AudioClip _relight;
-        private AudioClip _ecgBeep;
-        private AudioClip _heartbeat;
-        private AudioClip _lighter;
-        private AudioClip _cigarette;
-        private AudioClip _stimulant;
-        private AudioClip _drag;
-        private AudioClip _gunshot;
-        private AudioClip _dryFire;
-        private AudioClip _hammer;
-        private AudioClip _spin;
-        private AudioClip _clink;
-        private AudioClip _load;
-        private AudioClip _tinnitus;
+        private HorrorAudioClips _clips;
+        private Stage _stage;
+        private FadingLoop _music, _room, _tension, _slowHeart, _fastHeart, _tinnitusLoop, _lamp;
+        private AudioSource _ecg, _sfx, _weapon, _voice;
+        private AudioClip _card, _flip, _candle, _extinguish, _relight, _ecgBeep, _fallbackHeart;
+        private AudioClip _lighter, _cigarette, _stimulant, _drag, _gunshot, _dryFire, _hammer, _spin;
+        private AudioClip _clink, _load, _fallbackTinnitus;
         private AudioClip[] _voices;
         private AudioLowPassFilter _muffle;
         private Coroutine _muffleRoutine;
         private float _silence = 1f;
-
         private int _playerCandles = 4;
-        private float _nextEcg;
-        private float _nextHeart;
-        private bool _hospital;
-        private int _intensity;
+        private float _nextEcg, _nextHeart, _nextClink, _nextLoad;
+        private bool _reaperRevealed;
+        private float _weaponGain;
+        private OpponentId _opponent;
 
-        private void OnEnable()
-        {
-            LastGamble.Data.SoundSettings.Changed += ApplyVolumes;
-        }
-
-        private void OnDisable()
-        {
-            LastGamble.Data.SoundSettings.Changed -= ApplyVolumes;
-        }
-
-        /// <summary>배경음(드론·심전도·심장) 배율 = 설정의 전체 × 배경음.</summary>
-        private static float MusicGain => LastGamble.Data.SoundSettings.MusicGain;
-
-        /// <summary>효과음 배율 = 설정의 전체 × 효과음.</summary>
-        private static float SfxGain => LastGamble.Data.SoundSettings.SfxGain;
-
-        private void ApplyVolumes()
-        {
-            if (_ambient != null)
-            {
-                _ambient.volume = (droneVolume + 0.05f * _intensity) * masterVolume * MusicGain * _silence;
-            }
-        }
-
-        /// <summary>설정 화면에서 효과음 크기를 들어 볼 때.</summary>
-        public void PlayPreview()
-        {
-            PlaySfx(_candle, 1f, 0f);
-        }
+        private float MusicGain => masterVolume * SoundSettings.MusicGain;
+        private float SfxGain => masterVolume * SoundSettings.SfxGain;
 
         private void Awake()
         {
-            // 자동 테스트·자동 진행 중에는 스피커로 소리가 나지 않게 한다 (에디터에서 직접 플레이할 때는 그대로)
-            if (LastGamble.Game.LaunchOptions.Mute)
+            if (LaunchOptions.Mute)
             {
                 AudioListener.volume = 0f;
             }
 
-            _ambient = CreateSource("Ambient", true);
-            _ecg = CreateSource("Ecg", false);
-            _heart = CreateSource("Heart", false);
-            _sfx = CreateSource("Sfx", false);
-            _voice = CreateSource("Voice", false);
+            _clips = Resources.Load<HorrorAudioClips>(HorrorAudioClips.ResourceName);
+            _stage = ecgEnabled ? Stage.Gambling : Stage.Title;
+            _music = CreateLoop("Music", null);
+            _room = CreateLoop("Room", _clips?.RoomAmbience ?? ProceduralAudio.Drone(7));
+            _tension = CreateLoop("Tension", _clips?.TensionLow);
+            _slowHeart = CreateLoop("HeartbeatSlow", _clips?.HeartbeatSlow);
+            _fastHeart = CreateLoop("HeartbeatFast", _clips?.HeartbeatFast);
+            _tinnitusLoop = CreateLoop("Tinnitus", _clips?.Tinnitus);
+            _lamp = CreateLoop("LampElectric", _clips?.LampElectric);
+            _ecg = CreateSource("Ecg");
+            _sfx = CreateSource("Sfx");
+            _weapon = CreateSource("Weapon");
+            _voice = CreateSource("Voice");
 
-            _ambient.clip = ProceduralAudio.Drone(7);
-            _card = ProceduralAudio.NoiseBurst("Card", 11, 0.08f, 60f, 0.55f, 0.35f);
-            _flip = ProceduralAudio.NoiseBurst("Flip", 12, 0.12f, 35f, 0.35f, 0.4f);
+            _card = _clips?.CardDeal ?? ProceduralAudio.NoiseBurst("Card", 11, 0.08f, 60f, 0.55f, 0.35f);
+            _flip = _clips?.CardFlip ?? ProceduralAudio.NoiseBurst("Flip", 12, 0.12f, 35f, 0.35f, 0.4f);
             _candle = ProceduralAudio.Thump("Candle", 420f, 260f, 0.12f, 0.25f);
-            _extinguish = ProceduralAudio.NoiseBurst("Extinguish", 13, 0.45f, 7f, 0.12f, 0.45f);
-            _relight = ProceduralAudio.NoiseBurst("Relight", 14, 0.3f, 9f, 0.25f, 0.3f);
+            _extinguish = _clips?.CandleOff ?? ProceduralAudio.NoiseBurst("Extinguish", 13, 0.45f, 7f, 0.12f, 0.45f);
+            _relight = _clips?.CandleOn ?? ProceduralAudio.NoiseBurst("Relight", 14, 0.3f, 9f, 0.25f, 0.3f);
             _ecgBeep = ProceduralAudio.Tone("EcgBeep", 980f, 0.14f, 0.008f, 0.04f, 0.5f);
-            _heartbeat = ProceduralAudio.Heartbeat();
-            _lighter = ProceduralAudio.NoiseBurst("Lighter", 15, 0.18f, 25f, 0.7f, 0.45f);
-            _cigarette = ProceduralAudio.NoiseBurst("Cigarette", 16, 0.9f, 3f, 0.08f, 0.35f);
-            _stimulant = ProceduralAudio.Stimulant();
-            _drag = ProceduralAudio.Drag(17);
-            _gunshot = ProceduralAudio.Gunshot(41);
-            _dryFire = ProceduralAudio.DryFire();
+            if (_clips == null)
+            {
+                _fallbackHeart = ProceduralAudio.Heartbeat();
+                _fallbackTinnitus = ProceduralAudio.Tinnitus();
+            }
+
+            _lighter = _clips?.LighterClick ?? ProceduralAudio.NoiseBurst("Lighter", 15, 0.18f, 25f, 0.7f, 0.45f);
+            _cigarette = _clips?.CigarettePack ?? ProceduralAudio.NoiseBurst("Cigarette", 16, 0.9f, 3f, 0.08f, 0.35f);
+            _stimulant = _clips == null ? ProceduralAudio.Stimulant() : null;
+            _drag = _clips?.ChairScrape ?? ProceduralAudio.Drag(17);
+            _gunshot = _clips?.RevolverFire ?? ProceduralAudio.Gunshot(41);
+            _dryFire = _clips?.RevolverDryFire ?? ProceduralAudio.DryFire();
             _hammer = ProceduralAudio.Hammer();
-            _spin = ProceduralAudio.CylinderSpin(42);
-            _clink = ProceduralAudio.Clink("BulletClink", 2900f, 0.25f, 0.35f);
-            _load = ProceduralAudio.Clink("BulletLoad", 1700f, 0.18f, 0.5f);
-            _tinnitus = ProceduralAudio.Tinnitus();
+            _spin = _clips?.RevolverSpin ?? ProceduralAudio.CylinderSpin(42);
+            _clink = _clips?.BetMetal ?? ProceduralAudio.Clink("BulletClink", 2900f, 0.25f, 0.35f);
+            _load = _clips?.RevolverLoad ?? ProceduralAudio.Clink("BulletLoad", 1700f, 0.18f, 0.5f);
             _voices = new[] { ProceduralAudio.DealerVoice(1), ProceduralAudio.DealerVoice(2), ProceduralAudio.DealerVoice(3) };
 
-            // 총에 맞았을 때 모든 소리가 먹먹해지도록 리스너에 저역 통과 필터를 달아 둔다 (평소에는 꺼 둔다)
             AudioListener listener = FindFirstObjectByType<AudioListener>();
             if (listener != null)
             {
@@ -124,145 +88,206 @@ namespace LastGamble.Presentation
                     _muffle = listener.gameObject.AddComponent<AudioLowPassFilter>();
                 }
 
-                _muffle.cutoffFrequency = 22000f;
-                _muffle.enabled = false;
+                ResetMuffle();
             }
 
-            ApplyVolumes();
-            _ambient.Play();
             _nextEcg = Time.time + 1.5f;
+            ApplyVolumes();
         }
 
-        // ------------------------------------------------------------------ 상태
+        private void OnEnable()
+        {
+            SoundSettings.Changed += ApplyVolumes;
+        }
 
-        /// <summary>주인공이 가진 촛불 수 (심장·심전도 소리의 빠르기와 크기).</summary>
+        private void OnDisable()
+        {
+            SoundSettings.Changed -= ApplyVolumes;
+            ResetMuffle();
+        }
+
+        private void ApplyVolumes()
+        {
+            if (_sfx == null)
+            {
+                return;
+            }
+
+            _sfx.volume = SfxGain;
+            _voice.volume = SfxGain;
+            _weapon.volume = _weaponGain * SfxGain;
+        }
+
+        public void PrepareMatch(OpponentId opponent, int startingCandles)
+        {
+            _opponent = opponent;
+            if (_stage != Stage.ReaperEntrance)
+            {
+                _stage = opponent == OpponentId.Reaper ? Stage.Reaper : Stage.Gambling;
+            }
+
+            if (_playerCandles == 0)
+            {
+                _nextEcg = Time.time + 1.5f;
+                ResetMuffle();
+            }
+
+            SetPlayerCandles(startingCandles);
+        }
+
         public void SetPlayerCandles(int count)
         {
-            _playerCandles = Mathf.Max(0, count);
+            int next = Mathf.Max(0, count);
+            if (_playerCandles != next && LaunchOptions.AutoPlay)
+            {
+                Debug.Log("[Audio] Candles " + next);
+            }
+
+            _playerCandles = next;
         }
 
-        /// <summary>상대가 바뀔수록 드론이 커지고 낮아진다 (0 = 플레이어 2 … 3 = 사신).</summary>
-        public void SetIntensity(int level)
+        public void BeginReaperTransition()
         {
-            _intensity = Mathf.Clamp(level, 0, 3);
-            ApplyVolumes();
-            _ambient.pitch = 1f - 0.04f * _intensity;
+            _stage = Stage.ReaperEntrance;
+            _reaperRevealed = false;
         }
 
-        /// <summary>엔딩: 테이블의 소리가 멎고 병원 심전도 소리만 일정하게 들린다.</summary>
+        public void RevealReaper()
+        {
+            if (_stage != Stage.ReaperEntrance || _reaperRevealed)
+            {
+                return;
+            }
+
+            _reaperRevealed = true;
+            PlaySfx(_clips?.ReaperAppear, 0.48f);
+            TraceCue(_clips?.ReaperAppear);
+        }
+
+        public void CompleteReaperTransition()
+        {
+            if (_stage == Stage.ReaperEntrance)
+            {
+                _stage = Stage.Reaper;
+            }
+        }
+
         public void EnterHospital()
         {
-            _hospital = true;
-            _ambient.Stop();
-            _heart.Stop();
+            _stage = Stage.Ending;
             _nextEcg = Time.time + 0.5f;
+        }
+
+        public void FadeOut()
+        {
+            _stage = Stage.Silent;
         }
 
         public void StopAll()
         {
-            _hospital = false;
-            ecgEnabled = false;
-            _ambient.Stop();
-            _heart.Stop();
+            FadeOut();
             _ecg.Stop();
+            _sfx.Stop();
+            _voice.Stop();
+            _weapon.Stop();
+            ResetMuffle();
         }
 
-        // ------------------------------------------------------------------ 효과음
 
-        public void PlayCard()
-        {
-            PlaySfx(_card, 1f, 0.15f);
-        }
-
-        public void PlayFlip()
-        {
-            PlaySfx(_flip, 1f, 0.1f);
-        }
-
-        public void PlayCandle()
-        {
-            PlaySfx(_candle, 0.8f, 0.15f);
-        }
-
-        public void PlayExtinguish()
-        {
-            PlaySfx(_extinguish, 1f, 0.08f);
-        }
-
-        public void PlayRelight()
-        {
-            PlaySfx(_relight, 0.7f, 0.1f);
-        }
+        public void PlayPreview() => PlaySfx(_candle, 0.80f);
+        public void PlayShuffle() => PlaySfx(_clips?.CardShuffle, 0.30f);
+        public void PlayCard() => PlaySfx(_card, 0.40f);
+        public void PlayFlip() => PlaySfx(_flip, 0.38f);
+        public void PlayCandle() => PlaySfx(_candle, 0.33f);
+        public void PlayExtinguish() => PlaySfx(_extinguish, 0.40f);
+        public void PlayRelight() => PlaySfx(_relight, 0.36f);
 
         public void PlayItem(ItemType item)
         {
             switch (item)
             {
                 case ItemType.Lighter:
-                    PlaySfx(_lighter, 1f, 0.05f);
+                    PlaySfx(_lighter, 0.45f);
                     break;
                 case ItemType.Cigarette:
-                    PlaySfx(_lighter, 0.8f, 0.05f);
-                    PlaySfx(_cigarette, 0.7f, 0.05f);
+                    PlaySfx(_cigarette, 0.44f);
                     break;
-                default:
-                    PlaySfx(_stimulant, 1f, 0.02f);
+                case ItemType.Stimulant:
+                    PlaySfx(_clips?.BottleOpen ?? _stimulant, 0.43f);
+                    if (_clips?.BottleDrink != null)
+                    {
+                        StartCoroutine(PlayDrink());
+                    }
+
                     break;
             }
         }
 
-        // ------------------------------------------------------------------ 리볼버
+        private IEnumerator PlayDrink()
+        {
+            yield return new WaitForSeconds(0.28f);
+            PlaySfx(_clips.BottleDrink, 0.48f);
+        }
 
-        /// <summary>총알을 세우거나 옮길 때 나는 가벼운 쇳소리.</summary>
+
         public void PlayBulletClink()
         {
-            PlaySfx(_clink, 0.6f, 0.12f);
+            if (Time.time >= _nextClink)
+            {
+                PlaySfx(_clink, 0.31f);
+                _nextClink = Time.time + 0.28f;
+            }
         }
 
-        /// <summary>총알이 약실에 들어가는 소리.</summary>
         public void PlayBulletLoad()
         {
-            PlaySfx(_load, 0.8f, 0.06f);
+            if (Time.time >= _nextLoad)
+            {
+                PlaySfx(_load, 0.37f);
+                _nextLoad = Time.time + 0.20f;
+            }
         }
 
-        public void PlayCylinderSpin()
+        public void PlayCylinderSpin() => PlaySfx(_spin, 0.42f);
+        public void PlayHammer() => PlaySfx(_hammer, 0.32f);
+        public void PlayDryFire() => PlayWeapon(_dryFire, 0.60f);
+        public void PlayGunshot() => PlayWeapon(_opponent == OpponentId.Reaper ? _clips?.RevolverFireReaper ?? _gunshot : _gunshot, 0.62f);
+        public void PlayOpponentHit() => PlaySfx(_clips?.OpponentHit, 0.24f);
+        public void PlayMatchWin() => PlaySfx(_clips?.MatchWin, 0.27f);
+        public void PlayMatchLose() => PlaySfx(_clips?.MatchLose, 0.34f);
+        public void PlayMenuSelect() => PlaySfx(_clips?.UiSelect, 0.42f);
+        public void PlayDrag(float volume = 1f) => PlaySfx(_drag, volume * 0.43f);
+
+        private void PlayWeapon(AudioClip clip, float volume)
         {
-            PlaySfx(_spin, 0.9f, 0.03f);
+            _weaponGain = volume;
+            _weapon.volume = volume * SfxGain;
+            _weapon.clip = clip;
+            _weapon.Play();
+            TraceCue(clip);
         }
 
-        public void PlayHammer()
+        public void PlayDealerVoice()
         {
-            PlaySfx(_hammer, 0.9f, 0.04f);
+            _voice.pitch = Random.Range(0.85f, 1.05f);
+            _voice.PlayOneShot(_voices[Random.Range(0, _voices.Length)], _clips == null ? 0.80f : 0.64f);
         }
 
-        public void PlayDryFire()
-        {
-            PlaySfx(_dryFire, 1f, 0.03f);
-        }
-
-        public void PlayGunshot()
-        {
-            PlaySfx(_gunshot, 1f, 0.03f);
-        }
-
-        /// <summary>내가 맞았을 때: 소리가 먹먹해졌다가(저역 통과) 서서히 돌아오고, 이명이 들린다.</summary>
         public void Muffle(float duration)
         {
-            _voice.PlayOneShot(_tinnitus, 0.5f * masterVolume * SfxGain);
-            if (_muffle == null)
+            if (_fallbackTinnitus != null)
             {
-                return;
+                _voice.PlayOneShot(_fallbackTinnitus, 0.5f);
             }
 
-            if (_muffleRoutine != null)
+            if (_muffle != null)
             {
-                StopCoroutine(_muffleRoutine);
+                ResetMuffle();
+                _muffleRoutine = StartCoroutine(MuffleRoutine(duration));
             }
-
-            _muffleRoutine = StartCoroutine(MuffleRoutine(duration));
         }
 
-        private System.Collections.IEnumerator MuffleRoutine(float duration)
+        private IEnumerator MuffleRoutine(float duration)
         {
             _muffle.enabled = true;
             float elapsed = 0f;
@@ -270,25 +295,37 @@ namespace LastGamble.Presentation
             {
                 elapsed += Time.deltaTime;
                 float k = Mathf.Clamp01(elapsed / duration);
-                // 처음엔 아주 먹먹하게(300Hz) 있다가 천천히 돌아온다
                 _muffle.cutoffFrequency = Mathf.Lerp(300f, 22000f, k * k * k);
                 yield return null;
             }
 
-            _muffle.cutoffFrequency = 22000f;
-            _muffle.enabled = false;
             _muffleRoutine = null;
+            ResetMuffle();
         }
 
-        /// <summary>잠깐의 정적: 배경음이 꺼졌다가 돌아온다 (상대가 쓰러진 직후).</summary>
-        public System.Collections.IEnumerator Silence(float hold, float fade)
+        private void ResetMuffle()
+        {
+            if (_muffleRoutine != null)
+            {
+                StopCoroutine(_muffleRoutine);
+                _muffleRoutine = null;
+            }
+
+            if (_muffle != null)
+            {
+                _muffle.cutoffFrequency = 22000f;
+                _muffle.enabled = false;
+            }
+        }
+
+        public IEnumerator Silence(float hold, float fade)
         {
             yield return FadeSilence(0f, 0.25f);
             yield return new WaitForSeconds(hold);
             yield return FadeSilence(1f, fade);
         }
 
-        private System.Collections.IEnumerator FadeSilence(float target, float duration)
+        private IEnumerator FadeSilence(float target, float duration)
         {
             float from = _silence;
             float elapsed = 0f;
@@ -296,70 +333,138 @@ namespace LastGamble.Presentation
             {
                 elapsed += Time.deltaTime;
                 _silence = Mathf.Lerp(from, target, Mathf.Clamp01(elapsed / duration));
-                ApplyVolumes();
                 yield return null;
             }
 
             _silence = target;
-            ApplyVolumes();
         }
-
-        /// <summary>의자째 끌려가는(또는 다가오는) 소리.</summary>
-        public void PlayDrag(float volume = 1f)
-        {
-            PlaySfx(_drag, volume, 0.04f);
-        }
-
-        /// <summary>사신 대사: 낮게 왜곡된 짧은 소리.</summary>
-        public void PlayDealerVoice()
-        {
-            _voice.pitch = Random.Range(0.85f, 1.05f);
-            _voice.PlayOneShot(_voices[Random.Range(0, _voices.Length)], 0.8f * masterVolume * SfxGain);
-        }
-
-        // ------------------------------------------------------------------ 주기적인 소리
 
         private void Update()
         {
-            float now = Time.time;
-            float danger = 1f - Mathf.Clamp01((_playerCandles - 1) / 3f); // 4개 이상 0 → 1개 이하 1
+            bool atTable = _stage == Stage.Gambling || _stage == Stage.Reaper;
+            bool alive = atTable && _playerCandles > 0;
+            UpdateMusic(alive);
 
-            if (ecgEnabled && now >= _nextEcg)
-            {
-                float volume = _hospital ? 0.45f : Mathf.Lerp(0.05f, 0.24f, danger);
-                _ecg.PlayOneShot(_ecgBeep, volume * masterVolume * MusicGain * (_hospital ? 1f : _silence));
-                _nextEcg = now + (_hospital ? 1.0f : Mathf.Lerp(2.2f, 0.6f, danger));
-            }
-
-            // 심장 소리: 주인공 촛불이 1~2개일 때 (0개 = 올인일 때 가장 빠르게)
-            if (!_hospital && _playerCandles <= 2 && now >= _nextHeart)
-            {
-                float bpm = _playerCandles >= 2 ? 78f : _playerCandles == 1 ? 104f : 128f;
-                _heart.PlayOneShot(_heartbeat, (_playerCandles >= 2 ? 0.35f : 0.55f) * masterVolume * MusicGain);
-                _nextHeart = now + 60f / bpm;
-            }
+            float fade = Time.deltaTime / 0.45f;
+            float gain = MusicGain * _silence;
+            bool fallbackTitle = _stage == Stage.Title && _clips == null;
+            _room.Tick(alive || fallbackTitle, gain * (_clips == null ? droneVolume : 0.20f), fade);
+            _tension.Tick(alive && _playerCandles == 3, gain * 0.22f, fade);
+            _slowHeart.Tick(alive && _playerCandles == 2, gain * 0.38f, fade);
+            _fastHeart.Tick(alive && _playerCandles == 1, gain * 0.43f, fade);
+            _tinnitusLoop.Tick(alive && _playerCandles == 1, gain * 0.075f, fade);
+            bool electricLamp = _stage == Stage.ReaperEntrance || (alive && _playerCandles == 1);
+            _lamp.Tick(electricLamp, gain * 0.12f, fade);
+            Pulse(alive);
         }
 
-        private void PlaySfx(AudioClip clip, float volume, float pitchJitter)
+        private void UpdateMusic(bool alive)
         {
-            if (clip == null)
+            AudioClip desired = _stage switch
             {
-                return;
-            }
+                Stage.Title => _clips?.Title,
+                Stage.Gambling => alive ? _clips?.Gambling : null,
+                Stage.Reaper => alive ? _clips?.Reaper : null,
+                Stage.Ending => _clips?.Ending,
+                _ => null
+            };
 
-            _sfx.pitch = 1f + Random.Range(-pitchJitter, pitchJitter);
-            _sfx.PlayOneShot(clip, volume * masterVolume * SfxGain);
+            bool outgoing = _music.Source.clip != desired;
+            float volume = _music.Source.clip == _clips?.Ending ? 0.32f : 0.40f;
+            float fade = Time.deltaTime / (outgoing ? 0.65f : 1.15f);
+            _music.Tick(!outgoing, MusicGain * _silence * volume, fade);
+            if (outgoing && _music.Level == 0f)
+            {
+                _music.Source.clip = desired;
+            }
         }
 
-        private AudioSource CreateSource(string name, bool loop)
+        private void Pulse(bool alive)
+        {
+            float now = Time.time;
+            bool hospital = _stage == Stage.Ending;
+            if (ecgEnabled && (alive || hospital) && now >= _nextEcg)
+            {
+                float danger = 1f - Mathf.Clamp01((_playerCandles - 1) / 3f);
+                float gain = hospital ? 0.26f : Mathf.Lerp(0.045f, 0.13f, danger) * _silence;
+                _ecg.PlayOneShot(_ecgBeep, MusicGain * gain);
+                _nextEcg = now + (hospital ? 1f : Mathf.Lerp(2.2f, 0.6f, danger));
+            }
+
+            if (_fallbackHeart != null && alive && _playerCandles <= 2 && now >= _nextHeart)
+            {
+                _ecg.PlayOneShot(_fallbackHeart, MusicGain * 0.45f);
+                _nextHeart = now + 60f / (_playerCandles == 2 ? 78f : 104f);
+            }
+        }
+
+        private void PlaySfx(AudioClip clip, float volume)
+        {
+            if (clip != null)
+            {
+                _sfx.PlayOneShot(clip, volume);
+            }
+        }
+
+        private static void TraceCue(AudioClip clip)
+        {
+            if (clip != null && LaunchOptions.AutoPlay)
+            {
+                Debug.Log("[Audio] " + clip.name);
+            }
+        }
+
+        private AudioSource CreateSource(string name)
         {
             var go = new GameObject(name);
             go.transform.SetParent(transform, false);
             var source = go.AddComponent<AudioSource>();
             source.playOnAwake = false;
-            source.loop = loop;
             source.spatialBlend = 0f;
             return source;
+        }
+
+        private FadingLoop CreateLoop(string name, AudioClip clip)
+        {
+            AudioSource source = CreateSource(name);
+            source.loop = true;
+            source.volume = 0f;
+            source.clip = clip;
+            return new FadingLoop(source);
+        }
+
+        private sealed class FadingLoop
+        {
+            public AudioSource Source { get; }
+            public float Level { get; private set; }
+            private bool _started;
+
+            public FadingLoop(AudioSource source)
+            {
+                Source = source;
+            }
+
+            public void Tick(bool audible, float gain, float fade)
+            {
+                if (Source.clip == null)
+                {
+                    return;
+                }
+
+                Level = Mathf.MoveTowards(Level, audible ? 1f : 0f, fade);
+                Source.volume = Level * gain;
+                if (audible && !_started)
+                {
+                    Source.Play();
+                    TraceCue(Source.clip);
+                    _started = true;
+                }
+                else if (!audible && Level == 0f && _started)
+                {
+                    Source.Stop();
+                    _started = false;
+                }
+            }
         }
     }
 }

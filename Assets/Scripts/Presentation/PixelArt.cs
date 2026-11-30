@@ -4,17 +4,11 @@ using UnityEngine;
 
 namespace LastGamble.Presentation
 {
-    /// <summary>
-    /// 로파이 픽셀 텍스처를 코드로 만든다 (카드 앞·뒷면, 테이블보, 나무, 바닥).
-    /// 씬 빌더가 PNG 에셋으로 구워 두고, 에셋이 없으면 런타임에 바로 만들어 쓴다.
-    /// </summary>
     public static class PixelArt
     {
-        /// <summary>카드 텍스처 크기. 플레이테스트에서 카드가 잘 안 보인다는 의견으로 40×56 → 52×72, 가운데 숫자 3배 → 4배.</summary>
         public const int CardWidth = 52;
         public const int CardHeight = 72;
 
-        // 5x7 숫자 글꼴 (위쪽 줄부터)
         private static readonly string[][] Digits =
         {
             new[] { " ### ", "#   #", "#  ##", "# # #", "##  #", "#   #", " ### " },
@@ -59,7 +53,6 @@ namespace LastGamble.Presentation
         private static readonly Dictionary<int, Texture2D> s_runtimeFaces = new Dictionary<int, Texture2D>();
         private static Texture2D s_runtimeBack;
 
-        /// <summary>에셋이 없을 때 쓰는 런타임 카드 앞면 (캐시됨).</summary>
         public static Texture2D GetRuntimeFace(Card card)
         {
             if (!s_runtimeFaces.TryGetValue(card.Id, out Texture2D texture) || texture == null)
@@ -71,7 +64,6 @@ namespace LastGamble.Presentation
             return texture;
         }
 
-        /// <summary>에셋이 없을 때 쓰는 런타임 카드 뒷면 (캐시됨).</summary>
         public static Texture2D GetRuntimeBack()
         {
             if (s_runtimeBack == null)
@@ -106,7 +98,6 @@ namespace LastGamble.Presentation
             }
             else
             {
-                // 가운데 큰 숫자 (저해상도 화면에서도 읽히도록 굵고 크게)
                 string number = card.Number.ToString();
                 int scale = 4;
                 int textWidth = TextWidth(number, scale);
@@ -142,7 +133,6 @@ namespace LastGamble.Presentation
             return ToTexture(px, w, h, "Card_Back", TextureWrapMode.Clamp);
         }
 
-        /// <summary>낡은 녹색 테이블보 (반복 텍스처).</summary>
         public static Texture2D CreateCloth()
         {
             const int size = 64;
@@ -172,7 +162,6 @@ namespace LastGamble.Presentation
             return ToTexture(px, size, size, "Cloth", TextureWrapMode.Repeat);
         }
 
-        /// <summary>어두운 나무결 (반복 텍스처).</summary>
         public static Texture2D CreateWood()
         {
             const int size = 64;
@@ -191,7 +180,6 @@ namespace LastGamble.Presentation
             return ToTexture(px, size, size, "Wood", TextureWrapMode.Repeat);
         }
 
-        /// <summary>어두운 마룻바닥 (반복 텍스처).</summary>
         public static Texture2D CreateFloor()
         {
             const int size = 64;
@@ -209,7 +197,6 @@ namespace LastGamble.Presentation
             return ToTexture(px, size, size, "Floor", TextureWrapMode.Repeat);
         }
 
-        /// <summary>연기 파티클용 둥근 덩어리 (가장자리가 계단처럼 끊기는 로파이 알파).</summary>
         public static Texture2D CreateSmoke()
         {
             const int size = 16;
@@ -221,7 +208,7 @@ namespace LastGamble.Presentation
                 {
                     float distance = Mathf.Sqrt((x - center) * (x - center) + (y - center) * (y - center)) / (size * 0.5f);
                     float alpha = Mathf.Clamp01(1f - distance);
-                    alpha = Mathf.Floor(alpha * 4f) / 4f; // 4단계로 끊는다
+                    alpha = Mathf.Floor(alpha * 4f) / 4f;
                     px[y * size + x] = new Color32(255, 255, 255, (byte)(alpha * 255));
                 }
             }
@@ -267,7 +254,6 @@ namespace LastGamble.Presentation
             }
         }
 
-        /// <summary>위쪽 기준 좌표로 사각형 테두리를 그린다.</summary>
         private static void DrawRect(Color32[] px, int w, int h, int left, int top, int width, int height, Color32 color)
         {
             for (int x = left; x < left + width; x++)

@@ -4,7 +4,6 @@ using NUnit.Framework;
 
 namespace LastGamble.Tests
 {
-    /// <summary>총알로 하는 베팅 라운드 (CLAUDE.md 4-5): 1발씩 레이즈, 리레이즈 가능, 한 라운드에 레이즈 최대 3회.</summary>
     public class BettingRoundTests
     {
         private const Seat P = Seat.Player;
@@ -58,8 +57,8 @@ namespace LastGamble.Tests
             var bullets = new BulletLedger(5, 5);
             var round = new BettingRound(P, bullets);
 
-            round.Apply(P, BetAction.Raise); // P 1
-            BetRecord reRaise = round.Apply(O, BetAction.Raise); // O 2 (1 맞추고 1 더)
+            round.Apply(P, BetAction.Raise);
+            BetRecord reRaise = round.Apply(O, BetAction.Raise);
 
             Assert.That(reRaise.Move, Is.EqualTo(BetMove.Raise));
             Assert.That(reRaise.Paid, Is.EqualTo(2));
@@ -130,7 +129,6 @@ namespace LastGamble.Tests
         [Test]
         public void ReRaise_NeedsCallPlusOne()
         {
-            // O는 2발: 1발 맞추고 1발 더 = 2발이면 리레이즈 가능, 1발이면 콜만
             BettingRound round = NewRound(P, 5, 1);
             round.Apply(P, BetAction.Raise);
 
@@ -142,7 +140,6 @@ namespace LastGamble.Tests
         [Test]
         public void ReRaise_RequiresRaiserCanCall()
         {
-            // P가 1발뿐이면 P가 레이즈한 뒤 O의 리레이즈는 P가 받을 총알이 없어 불가
             BettingRound round = NewRound(P, 1, 5);
             round.Apply(P, BetAction.Raise);
 

@@ -4,10 +4,6 @@ using UnityEngine.UI;
 
 namespace LastGamble.Presentation
 {
-    /// <summary>
-    /// 타이틀 "캐릭터 소개"의 인물 사진: 화면 밖 어두운 곳에 앉혀 둔 인물 모델을 카메라로 찍어 저해상도 그림으로 보여 준다.
-    /// 아직 열리지 않은 인물은 조명을 끄고 붉은 테두리 빛만 남겨 검은 실루엣으로 보인다.
-    /// </summary>
     public sealed class PortraitStudio : MonoBehaviour
     {
         [SerializeField] private Camera portraitCamera;
@@ -48,7 +44,6 @@ namespace LastGamble.Presentation
             }
         }
 
-        /// <summary>인물 하나를 보여 준다. unlocked가 false면 검은 실루엣.</summary>
         public void Show(CharacterId id, bool unlocked)
         {
             for (int i = 0; i < models.Length; i++)

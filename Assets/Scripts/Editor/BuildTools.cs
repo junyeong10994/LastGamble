@@ -9,11 +9,6 @@ using UnityEngine;
 
 namespace LastGamble.EditorTools
 {
-    /// <summary>
-    /// 씬 일괄 생성과 Windows 빌드.
-    /// 메뉴: Tools > Last Gamble > Build All Scenes / Build Windows Player
-    /// 명령줄: -executeMethod LastGamble.EditorTools.BuildTools.BuildAllScenes (또는 BuildWindows) -quit
-    /// </summary>
     public static class BuildTools
     {
         public const string WindowsOutput = "Builds/Windows/LastGamble.exe";

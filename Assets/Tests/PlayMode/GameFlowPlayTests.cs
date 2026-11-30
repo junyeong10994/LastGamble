@@ -5,27 +5,24 @@ using LastGamble.Core;
 using LastGamble.Data;
 using LastGamble.Game;
 using LastGamble.Tools;
+using LastGamble.UI;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
+using UnityEngine.UI;
 
 namespace LastGamble.Tests
 {
-    /// <summary>
-    /// Game 씬을 실제로 열고 자동 진행(양쪽 AI)으로 연전 전체를 엔딩까지 돌려 본다 (연출·흐름 통합 테스트).
-    /// 명령줄에 -captureDir 경로를 주면 주요 장면을 PNG로 저장한다.
-    /// </summary>
     public class GameFlowPlayTests
     {
-        // 플레이테스트 후 연출을 일부러 느리게 바꿔(애니메이션·AI 생각 시간·상대 퇴장) 시간 배율과 제한 시간을 늘렸다
         private const float TimeScale = 16f;
         private const float TimeoutSeconds = 1500f;
 
         [SetUp]
         public void SetUp()
         {
-            AudioListener.volume = 0f; // 테스트 중에는 소리를 내지 않는다
+            AudioListener.volume = 0f;
         }
 
         [TearDown]
@@ -34,7 +31,7 @@ namespace LastGamble.Tests
             AudioListener.volume = 1f;
             Time.timeScale = 1f;
             GameFlowManager.Test = null;
-            SaveData.ResetAll(); // 테스트 중에는 메모리에만 기록된다
+            SaveData.ResetAll();
             SaveData.Enabled = true;
         }
 
@@ -51,6 +48,9 @@ namespace LastGamble.Tests
             var flow = Object.FindFirstObjectByType<GameFlowManager>();
             Assert.That(flow, Is.Not.Null, "Game 씬에 GameFlowManager가 없다");
             MatchController controller = flow.MatchController;
+            var hud = Object.FindFirstObjectByType<HUD>(FindObjectsInactive.Include);
+            var playerHand = hud.transform.Find("PlayerHand").GetComponent<Text>();
+            Assert.That(hud.transform.Find("Action"), Is.Null);
             string captureDir = CaptureUtil.GetCommandLineArg("-captureDir");
             var captured = new HashSet<string>();
 
@@ -66,7 +66,6 @@ namespace LastGamble.Tests
                 }
             };
 
-            // 사신전 특수 규칙: 공용 카드가 공개된 뒤에는 베팅이 없어야 한다
             var steps = new List<string>();
             int foldShotChances = 0;
             int foldShotsFired = 0;
@@ -82,6 +81,18 @@ namespace LastGamble.Tests
                 if (step == "FoldShotChoice")
                 {
                     foldShotChances++;
+                }
+
+                if (step == "Dealt" || step == "HandEnd")
+                {
+                    Assert.That(playerHand.text, Is.Empty);
+                }
+                else if (step == "Community")
+                {
+                    HandState hand = controller.Match.CurrentHand;
+                    IReadOnlyList<Card> hole = hand.GetHoleCards(Seat.Player);
+                    HandValue expected = HandEvaluator.Evaluate(hole[0], hole[1], hand.Community);
+                    Assert.That(playerHand.text, Is.EqualTo("내 족보 · " + expected.Rank.ToKoreanName() + " (합 " + expected.Sum + ")"));
                 }
 
                 steps.Add(step);
@@ -131,7 +142,6 @@ namespace LastGamble.Tests
             int swaps = 0;
             controller.ItemSwapped += (seat, discarded, taken) => swaps++;
 
-            // 발사 (총알 룰렛): 쏜 횟수, 넣은 총알, 맞혀서 끈 촛불
             int shots = 0;
             int loaded = 0;
             int hits = 0;
@@ -182,9 +192,15 @@ namespace LastGamble.Tests
             GameFlowState lastState = flow.State;
             float stateEnteredAt = Time.time;
             int transitions = 0;
+            var music = controller.Audio.transform.Find("Music").GetComponent<AudioSource>();
+            var tracks = new HashSet<string>();
             while (!flow.IsFinished)
             {
                 Assert.That(Time.realtimeSinceStartup - start, Is.LessThan(TimeoutSeconds), "연전이 제한 시간 안에 끝나지 않았다");
+                if (music.isPlaying)
+                {
+                    tracks.Add(music.clip.name);
+                }
                 if (flow.State != lastState)
                 {
                     lastState = flow.State;
@@ -195,7 +211,6 @@ namespace LastGamble.Tests
                     }
                 }
 
-                // 진 상대가 끌려가는 도중 (덜컥 → 끌려감)
                 if (captureDir != null && lastState == GameFlowState.Transition && Time.time - stateEnteredAt > 1.6f && captured.Add("state-Transition-" + transitions))
                 {
                     CaptureUtil.Capture(Camera.main, Path.Combine(captureDir, "flow-Transition-" + transitions + ".png"));
@@ -210,7 +225,7 @@ namespace LastGamble.Tests
                 yield return null;
             }
 
-            // 연전 순서: 플레이어 2 → 3 → 4 → 사신, 지면 같은 상대와 다시
+            Assert.That(tracks, Is.EquivalentTo(new[] { "BGM_Gambling", "BGM_Reaper", "BGM_Ending" }));
             Assert.That(matches.Count, Is.GreaterThanOrEqualTo(4));
             for (int i = 1; i < matches.Count; i++)
             {

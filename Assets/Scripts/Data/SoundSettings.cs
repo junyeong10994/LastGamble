@@ -3,10 +3,6 @@ using UnityEngine;
 
 namespace LastGamble.Data
 {
-    /// <summary>
-    /// 소리 설정 (타이틀·일시정지 메뉴의 "설정"): 전체 음량, 배경음(드론·심전도·심장 소리), 효과음(카드·촛불·아이템·사신 목소리).
-    /// PlayerPrefs에 저장되어 게임을 다시 켜도 유지된다.
-    /// </summary>
     public static class SoundSettings
     {
         private const string MasterKey = "LastGamble.Volume.Master";
@@ -18,7 +14,6 @@ namespace LastGamble.Data
         private static float s_music = 1f;
         private static float s_sfx = 1f;
 
-        /// <summary>값이 바뀔 때마다 (소리 재생 중인 AudioDirector가 바로 반영한다).</summary>
         public static event Action Changed;
 
         public static float Master
@@ -32,7 +27,6 @@ namespace LastGamble.Data
             set => Set(ref s_master, MasterKey, value);
         }
 
-        /// <summary>배경음: 앰비언트 드론, 심전도, 심장 소리.</summary>
         public static float Music
         {
             get
@@ -44,7 +38,6 @@ namespace LastGamble.Data
             set => Set(ref s_music, MusicKey, value);
         }
 
-        /// <summary>효과음: 카드, 촛불, 아이템, 사신 목소리, 의자 끌리는 소리.</summary>
         public static float Sfx
         {
             get

@@ -4,7 +4,6 @@ using NUnit.Framework;
 
 namespace LastGamble.Tests
 {
-    /// <summary>승부 (CLAUDE.md 4-2, 총알 룰렛): 촛불 4/4/5, 총알 2발로 시작, 판마다 +3 (포기 +2), 승패 판정.</summary>
     public class MatchStateTests
     {
         private const Seat P = Seat.Player;
@@ -148,7 +147,6 @@ namespace LastGamble.Tests
             Assert.That(match.StartNextHand().IsFoldAllowed(P), Is.True);
         }
 
-        /// <summary>seat가 자기 차례에 포기하고, 이긴 쪽은 쏘지 않는다.</summary>
         private static void FoldBy(HandState hand, Seat seat)
         {
             hand.Advance();
@@ -164,7 +162,6 @@ namespace LastGamble.Tests
             }
         }
 
-        /// <summary>체크로 끝까지 진행하고, 쏠 차례면 1발로 쏜다.</summary>
         private static void FinishByChecking(HandState hand)
         {
             while (!hand.IsComplete)
@@ -212,7 +209,6 @@ namespace LastGamble.Tests
         [Test]
         public void PlayerShotUntilNoCandles_PlayerLost()
         {
-            // 매 판 체크만 하고 상대가 쇼다운에서 이겨 가진 총알을 모두(최대 6발) 넣고 쏜다 → 주인공 촛불 4개가 다 꺼진다
             MatchState match = null;
             match = new MatchState(MatchConfig.For(OpponentId.Player2), new GameRandom(7),
                 () => DeckWhereWinnerIs(O, match.GetFirstSeatForHand(match.HandsStarted)));
@@ -282,7 +278,6 @@ namespace LastGamble.Tests
         [Test]
         public void RandomFullMatches_BulletsConsistent_AndAlwaysFinish()
         {
-            // 무작위 행동·무작위 장전으로 승부를 끝까지 돌려도 총알 장부가 맞고, 촛불은 시작 수를 넘지 않으며, 반드시 승패가 난다
             for (int seed = 0; seed < 60; seed++)
             {
                 var random = new GameRandom(seed);
@@ -309,7 +304,7 @@ namespace LastGamble.Tests
                         {
                             if (hand.IsFoldShot && random.Next(2) == 0)
                             {
-                                hand.DeclineShot(); // 포기한 상대는 쏘지 않아도 된다
+                                hand.DeclineShot();
                             }
                             else
                             {
@@ -336,7 +331,6 @@ namespace LastGamble.Tests
             }
         }
 
-        /// <summary>선이 바로 포기하고, 이긴 쪽은 쏘지 않는다.</summary>
         private static void FoldImmediately(HandState hand)
         {
             hand.Advance();
@@ -347,7 +341,6 @@ namespace LastGamble.Tests
             }
         }
 
-        /// <summary>모든 베팅을 체크로 넘기고 쇼다운까지 진행한다 (승자가 있으면 발사 단계에서 멈춘다).</summary>
         private static void PlayCheckingToShowdown(HandState hand)
         {
             while (!hand.IsComplete && !hand.IsAwaitingShot)
@@ -365,9 +358,6 @@ namespace LastGamble.Tests
             Assert.That(hand.Result.Reason, Is.EqualTo(HandEndReason.Showdown));
         }
 
-        /// <summary>
-        /// winner가 촛불 행렬(W3 W4 + 공용 W5), 반대쪽이 없음(B1 B8)이 되도록 배분 순서(선 → 후 → 선 → 후 → 공용)를 맞춘 덱.
-        /// </summary>
         private static Deck DeckWhereWinnerIs(Seat winner, Seat first)
         {
             Card[] winnerCards = { Card.White(3), Card.White(4) };

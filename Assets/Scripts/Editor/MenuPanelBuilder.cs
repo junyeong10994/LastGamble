@@ -1,3 +1,5 @@
+using LastGamble.Core;
+using LastGamble.Data;
 using LastGamble.Presentation;
 using LastGamble.UI;
 using UnityEngine;
@@ -6,12 +8,10 @@ using static LastGamble.EditorTools.BuildUtil;
 
 namespace LastGamble.EditorTools
 {
-    /// <summary>타이틀·게임 씬이 함께 쓰는 메뉴 창 (설정, 게임 설명, 캐릭터 소개).</summary>
     internal static class MenuPanelBuilder
     {
         private static readonly Color PanelColor = new Color(0.02f, 0.015f, 0.015f, 0.94f);
 
-        /// <summary>설정 창: 전체 음량 / 배경음 / 효과음 슬라이더.</summary>
         public static SettingsPanel BuildSettingsPanel(Transform ui, AudioDirector audioDirector)
         {
             RectTransform host = Stretch("SettingsPanel", ui);
@@ -44,23 +44,39 @@ namespace LastGamble.EditorTools
             return panel;
         }
 
-        /// <summary>게임 설명 창 (여러 쪽).</summary>
-        public static GuidePanel BuildGuidePanel(Transform ui, TextAsset guide)
+        public static GuidePanel BuildGuidePanel(Transform ui, TextAsset guide, CardArt cardArt)
         {
             RectTransform host = Stretch("GuidePanel", ui);
             var panel = host.gameObject.AddComponent<GuidePanel>();
             Image dim = StretchPanel("Root", host, PanelColor);
             Label("Header", dim.transform, "게임 설명", 30, TextAnchor.MiddleCenter, DimTextColor, new Vector2(0.5f, 0.5f), new Vector2(0f, 420f), new Vector2(800f, 44f));
             Text title = Label("PageTitle", dim.transform, string.Empty, 48, TextAnchor.MiddleCenter, AccentColor, new Vector2(0.5f, 0.5f), new Vector2(0f, 350f), new Vector2(1400f, 70f));
-            Text body = Label("Body", dim.transform, string.Empty, 31, TextAnchor.UpperLeft, TextColor, new Vector2(0.5f, 0.5f), new Vector2(0f, 20f), new Vector2(1320f, 560f));
-            body.lineSpacing = 1.35f;
+            Text body = Label("Body", dim.transform, string.Empty, 28, TextAnchor.UpperLeft, TextColor, new Vector2(0.5f, 0.5f), new Vector2(0f, -176f), new Vector2(1360f, 236f));
+            body.lineSpacing = 1.25f;
             Text page = Label("Page", dim.transform, string.Empty, 26, TextAnchor.MiddleCenter, DimTextColor, new Vector2(0.5f, 0.5f), new Vector2(0f, -330f), new Vector2(400f, 40f));
             Button previous = Button("Previous", dim.transform, "◀ 이전", new Vector2(0.5f, 0.5f), new Vector2(-360f, -410f), new Vector2(260f, 72f), out _, 28);
             Button next = Button("Next", dim.transform, "다음 ▶", new Vector2(0.5f, 0.5f), new Vector2(360f, -410f), new Vector2(260f, 72f), out _, 28);
             Button close = Button("Close", dim.transform, "닫기", new Vector2(0.5f, 0.5f), new Vector2(0f, -410f), new Vector2(260f, 72f), out _, 28);
 
             Wire(panel, "root", dim.gameObject);
+            var flowCards = Stretch("FlowCards", dim.transform);
+            GuideCards(flowCards, cardArt, new Vector2(-180f, 125f), "내 카드 2장", 88f, Card.White(4), Card.Black(5));
+            GuideCards(flowCards, cardArt, new Vector2(170f, 125f), "공용 카드 1장", 88f, Card.White(6));
+
+            var rankCards = Stretch("RankCards", dim.transform);
+            GuideCards(rankCards, cardArt, new Vector2(-435f, 208f), "1. 사신의 패 · 같은 숫자", 61f, Card.White(7), Card.Black(7), Card.Reaper());
+            GuideCards(rankCards, cardArt, new Vector2(0f, 208f), "2. 촛불 행렬 · 같은 색의 연속 숫자", 61f, Card.White(4), Card.White(5), Card.White(6));
+            GuideCards(rankCards, cardArt, new Vector2(435f, 208f), "3. 행렬 · 연속 숫자", 61f, Card.White(4), Card.Black(5), Card.White(6));
+            GuideCards(rankCards, cardArt, new Vector2(-435f, 50f), "4. 동색 · 같은 색", 61f, Card.White(1), Card.White(3), Card.White(8));
+            GuideCards(rankCards, cardArt, new Vector2(0f, 50f), "5. 쌍 · 같은 숫자 2장", 61f, Card.White(7), Card.Black(7), Card.White(2));
+            GuideCards(rankCards, cardArt, new Vector2(435f, 50f), "6. 없음", 61f, Card.White(9), Card.White(10), Card.Black(1));
+
+            var exampleCards = Stretch("ExampleCards", dim.transform);
+            GuideCards(exampleCards, cardArt, new Vector2(-255f, 125f), "상대 · 동색 (합 9)", 88f, Card.White(1), Card.White(3), Card.White(5));
+            GuideCards(exampleCards, cardArt, new Vector2(255f, 125f), "나 · 없음 (합 15)", 88f, Card.Black(3), Card.Black(7), Card.White(5));
+
             Wire(panel, "guideText", guide);
+            WireArray(panel, "pageIllustrations", flowCards.gameObject, rankCards.gameObject, exampleCards.gameObject);
             Wire(panel, "titleText", title);
             Wire(panel, "bodyText", body);
             Wire(panel, "pageText", page);
@@ -71,49 +87,22 @@ namespace LastGamble.EditorTools
             return panel;
         }
 
-        /// <summary>캐릭터 소개 창: 왼쪽 목록, 가운데 인물 사진, 오른쪽 사연.</summary>
-        public static ProfileUI BuildProfilePanel(Transform ui, PortraitStudio studio, out RawImage portrait)
+        private static void GuideCards(Transform parent, CardArt art, Vector2 position, string caption, float width, params Card[] cards)
         {
-            RectTransform host = Stretch("ProfileUI", ui);
-            var profileUI = host.gameObject.AddComponent<ProfileUI>();
-            Image dim = StretchPanel("Root", host, PanelColor);
-            Label("Title", dim.transform, "캐릭터 소개", 44, TextAnchor.MiddleCenter, AccentColor, new Vector2(0.5f, 0.5f), new Vector2(0f, 440f), new Vector2(1000f, 70f));
-            var buttons = new Object[5];
-            var labels = new Object[5];
-            for (int i = 0; i < 5; i++)
+            Vector2 center = new Vector2(0.5f, 0.5f);
+            float height = width * 72f / 52f;
+            Label("Caption", parent, caption, 25, TextAnchor.MiddleCenter, AccentColor, center,
+                position + Vector2.up * (height / 2f + 24f), new Vector2(410f, 38f));
+            for (int i = 0; i < cards.Length; i++)
             {
-                buttons[i] = Button("Entry" + i, dim.transform, "???", new Vector2(0.5f, 0.5f), new Vector2(-700f, 230f - i * 100f), new Vector2(320f, 80f), out Text label, 28);
-                labels[i] = label;
+                float offset = (i - (cards.Length - 1) / 2f) * (width + 13f);
+                RectTransform rect = Rect("Card" + i, parent, center, position + Vector2.right * offset, new Vector2(width, height));
+                var image = rect.gameObject.AddComponent<RawImage>();
+                image.texture = art.GetFace(cards[i]);
+                image.raycastTarget = false;
             }
-
-            // 인물 사진 (테두리 + 저해상도 렌더)
-            Image frame = Panel("PortraitFrame", dim.transform, new Color(0.42f, 0.34f, 0.26f, 1f), new Vector2(0.5f, 0.5f), new Vector2(-230f, 30f), new Vector2(436f, 541f));
-            Panel("PortraitBack", frame.transform, new Color(0.03f, 0.025f, 0.025f, 1f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(420f, 525f));
-            RectTransform portraitRect = Rect("Portrait", frame.transform, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(420f, 525f));
-            portrait = portraitRect.gameObject.AddComponent<RawImage>();
-            portrait.raycastTarget = false;
-
-            Text name = Label("Name", dim.transform, string.Empty, 36, TextAnchor.UpperLeft, AccentColor, new Vector2(0.5f, 0.5f), new Vector2(330f, 250f), new Vector2(620f, 60f));
-            Text story = Label("Story", dim.transform, string.Empty, 29, TextAnchor.UpperLeft, TextColor, new Vector2(0.5f, 0.5f), new Vector2(330f, 10f), new Vector2(620f, 400f));
-            story.lineSpacing = 1.3f;
-            Button close = Button("Close", dim.transform, "돌아가기", new Vector2(0.5f, 0.5f), new Vector2(0f, -420f), new Vector2(320f, 76f), out Text closeLabel, 30);
-            Wire(profileUI, "root", dim.gameObject);
-            WireArray(profileUI, "entryButtons", buttons);
-            WireArray(profileUI, "entryLabels", labels);
-            Wire(profileUI, "nameText", name);
-            Wire(profileUI, "storyText", story);
-            Wire(profileUI, "closeButton", close);
-            Wire(profileUI, "closeLabel", closeLabel);
-            if (studio != null)
-            {
-                Wire(profileUI, "portrait", studio);
-            }
-
-            dim.gameObject.SetActive(false);
-            return profileUI;
         }
 
-        /// <summary>"이름 [슬라이더] 100%" 한 줄.</summary>
         private static Slider SliderRow(Transform parent, string name, string label, float y, out Text valueText)
         {
             Label(name + "Label", parent, label, 32, TextAnchor.MiddleLeft, TextColor, new Vector2(0.5f, 0.5f), new Vector2(-330f, y), new Vector2(240f, 50f));

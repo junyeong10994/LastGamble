@@ -8,10 +8,6 @@ using UnityEngine.UI;
 
 namespace LastGamble.UI
 {
-    /// <summary>
-    /// 베팅 버튼(체크/콜, 레이즈, 포기)과 아이템 버튼(종류별 1개, 개수 표시). 가능한 것만 활성화한다 (CLAUDE.md 6-4, 4-8).
-    /// 총알 룰렛: 콜·레이즈에 거는 총알 수와 남은 레이즈 횟수를 보여 준다. 각성제는 이겨서 쏠 때 쓰므로 여기서는 안내만 한다.
-    /// </summary>
     public sealed class BettingUI : MonoBehaviour
     {
         [SerializeField] private GameObject panel;
@@ -29,7 +25,6 @@ namespace LastGamble.UI
         private TurnChoice? _chosen;
         private bool _listening;
 
-        /// <summary>버튼을 눌렀을 때 (화면에 떠 있을 때만).</summary>
         public event Action<TurnChoice> Chosen;
 
         public bool IsShown => panel != null && panel.activeSelf;
@@ -67,7 +62,6 @@ namespace LastGamble.UI
                 promptText.text = prompt ?? string.Empty;
             }
 
-            // 종류별로 한 버튼에 개수를 붙여 보여 준다
             var kinds = new List<ItemType>(ItemTypeExtensions.All.Length);
             var counts = new List<int>(ItemTypeExtensions.All.Length);
             foreach (ItemType kind in ItemTypeExtensions.All)
@@ -82,7 +76,7 @@ namespace LastGamble.UI
 
             if (_itemForButton == null || _itemForButton.Length != itemButtons.Length)
             {
-                _itemForButton = new ItemType[itemButtons.Length]; // 에디터 미리보기에서는 Awake가 불리지 않는다
+                _itemForButton = new ItemType[itemButtons.Length];
             }
 
             for (int i = 0; i < itemButtons.Length; i++)
@@ -158,7 +152,6 @@ namespace LastGamble.UI
             _listening = false;
         }
 
-        /// <summary>버튼이 눌릴 때까지 기다린다.</summary>
         public IEnumerator WaitForChoice(BetDecisionContext context, string prompt, Action<TurnChoice> onChosen)
         {
             _chosen = null;

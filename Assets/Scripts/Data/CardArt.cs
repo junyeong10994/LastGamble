@@ -4,10 +4,6 @@ using UnityEngine;
 
 namespace LastGamble.Data
 {
-    /// <summary>
-    /// 카드 앞·뒷면 텍스처 모음. 씬 빌더가 PixelArt로 만든 PNG를 연결해 둔다.
-    /// 나중에 그림을 바꾸려면 이 에셋의 텍스처만 교체하면 된다. 비어 있으면 런타임에 생성한다.
-    /// </summary>
     [CreateAssetMenu(menuName = "Last Gamble/Card Art", fileName = "CardArt")]
     public sealed class CardArt : ScriptableObject
     {

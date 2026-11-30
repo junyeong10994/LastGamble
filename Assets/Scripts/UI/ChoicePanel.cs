@@ -5,9 +5,6 @@ using UnityEngine.UI;
 
 namespace LastGamble.UI
 {
-    /// <summary>
-    /// 화면을 어둡게 덮고 제목·본문·버튼(최대 3개)을 보여 주는 패널. 로비, 게임오버, 엔딩 안내에 쓴다.
-    /// </summary>
     public sealed class ChoicePanel : MonoBehaviour
     {
         [SerializeField] private GameObject root;
@@ -34,9 +31,6 @@ namespace LastGamble.UI
             Hide();
         }
 
-        /// <summary>
-        /// 패널을 띄우고 버튼이 눌릴 때까지 기다린다. autoChooseAfter가 0 이상이면 그 시간 뒤 첫 번째 버튼을 고른다 (자동 진행용).
-        /// </summary>
         public IEnumerator Show(string title, string body, string[] options, Action<int> onChosen, float autoChooseAfter = -1f)
         {
             if (options == null || options.Length == 0 || options.Length > buttons.Length)

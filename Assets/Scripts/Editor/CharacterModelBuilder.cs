@@ -5,22 +5,14 @@ using Ring = LastGamble.EditorTools.MeshKit.Ring;
 
 namespace LastGamble.EditorTools
 {
-    /// <summary>
-    /// 인물 모델을 코드로 만든다 (플레이테스트 피드백: 참고 사진 느낌의 공포 캐릭터, 의자에 앉은 자세).
-    /// 회전체(몸통·머리·후드) + 관(팔·다리·손가락) + 코드로 그린 픽셀 텍스처(얼굴·옷 무늬·핏자국).
-    /// 앉은 자세의 기준: 의자 가운데 바닥이 원점, +z가 테이블 쪽. 의자 앉는 면 높이 0.47m.
-    /// </summary>
     internal static class CharacterModelBuilder
     {
         public const float SeatHeight = 0.47f;
 
-        /// <summary>몸통 세로 비율 (설계값 0.47~1.37m를 실제 앉은키에 맞게 줄인다. 텍스처는 설계값 기준).</summary>
         public const float TorsoScale = 0.8f;
 
-        /// <summary>앉은 인물의 머리 중심 (눈높이가 주인공 시점보다 조금 높아 내려다보는 느낌).</summary>
         public static readonly Vector3 SeatedHead = new Vector3(0f, 1.345f, 0.085f);
 
-        /// <summary>설계 높이(텍스처 기준)를 실제 몸통 높이로.</summary>
         private static float S(float designY) => SeatHeight + (designY - SeatHeight) * TorsoScale;
 
         private sealed class Kit
@@ -42,7 +34,6 @@ namespace LastGamble.EditorTools
 
         private static readonly Dictionary<CharacterKind, Kit> s_kits = new Dictionary<CharacterKind, Kit>();
 
-        /// <summary>새로 빌드할 때마다 텍스처·머티리얼을 다시 만든다 (같은 경로면 GUID 유지).</summary>
         public static void ResetCache()
         {
             s_kits.Clear();
@@ -94,9 +85,7 @@ namespace LastGamble.EditorTools
             return MeshKit.Save(mesh, kind + "_" + part);
         }
 
-        // ------------------------------------------------------------------ 의자
 
-        /// <summary>등받이가 어깨 위로 솟은 낡은 나무 의자 (정면에서도 앉아 있는 모습이 보이도록 등받이 기둥이 어깨 양옆·위로 보인다).</summary>
         public static Transform BuildChair(Transform parent, GameArt art)
         {
             Transform chair = Empty("Chair", parent, Vector3.zero).transform;
@@ -119,9 +108,7 @@ namespace LastGamble.EditorTools
             return chair;
         }
 
-        // ------------------------------------------------------------------ 앉은 인물
 
-        /// <summary>의자에 앉아 테이블에 팔을 올린 인물. withChair면 의자도 함께 만든다 (타이틀 캐릭터 소개용).</summary>
         public static GameObject BuildSeated(CharacterKind kind, string name, Transform parent, GameArt art, bool withChair)
         {
             Kit kit = GetKit(kind, art);
@@ -141,7 +128,6 @@ namespace LastGamble.EditorTools
             MeshKit.Place("Torso", root, Save(MeshKit.Lathe("Torso", TorsoRings(kind, w), 24, true, true), kind, "Torso"), kit.Body, Vector3.zero);
             if (kind == CharacterKind.Player2)
             {
-                // 앞치마: 몸통 앞쪽만 감싼 얇은 천
                 var apronRings = new List<Ring>();
                 foreach (Ring ring in TorsoRings(kind, w))
                 {
@@ -156,7 +142,6 @@ namespace LastGamble.EditorTools
 
             if (kind == CharacterKind.Player3)
             {
-                // 수카잔 깃 (고무단) + 금목걸이
                 MeshKit.Place("Collar", root, Save(MeshKit.Lathe("Collar", new[]
                 {
                     new Ring(S(1.31f), 0.092f, 0.074f, 0f, 0.068f),
@@ -180,8 +165,6 @@ namespace LastGamble.EditorTools
 
             BuildNeckAndHead(kit, root, SeatedHead, kind == CharacterKind.Player2 ? new Vector3(4f, 0f, -7f) : kind == CharacterKind.Player3 ? new Vector3(-3f, 6f, 3f) : new Vector3(6f, -4f, 0f));
 
-            // 팔: 어깨 → 팔꿈치 → 테이블 레일 위 → 펠트 위의 손
-            // 플레이테스트 2차 의견 (손이 책상을 뚫음): 손을 펠트(0.768)보다 1.5cm 위, 팔뚝을 레일 꼭대기(0.826)보다 위로 올렸다
             float sleeveRadius = kind == CharacterKind.Player3 ? 0.056f : 0.047f;
             for (int side = -1; side <= 1; side += 2)
             {
@@ -221,7 +204,6 @@ namespace LastGamble.EditorTools
             };
         }
 
-        /// <summary>몸통 앞면의 z (x, y 위치에서). 목걸이처럼 몸에 붙는 장식용.</summary>
         private static float SurfaceZ(IReadOnlyList<Ring> rings, float x, float y)
         {
             for (int i = 0; i < rings.Count - 1; i++)
@@ -242,7 +224,6 @@ namespace LastGamble.EditorTools
             return last.Cz + last.Rz;
         }
 
-        /// <summary>머리 단면 (머리 중심 기준). width: 얼굴 폭 배율, gaunt: 광대·볼이 꺼진 정도.</summary>
         private static IReadOnlyList<Ring> HeadRings(float width, float jaw)
         {
             return new[]
@@ -280,7 +261,6 @@ namespace LastGamble.EditorTools
             Mesh face = MeshKit.Lathe("Head", HeadRings(width, jaw), 32, false, false, (p, u, v) => FaceDeform(p, u, gaunt));
             MeshKit.Place("Face", head, Save(face, kind, "Head"), kit.Face, Vector3.zero);
 
-            // 코와 귀
             MeshKit.Place("Nose", head, Save(MeshKit.Capsule("Nose", new Vector3(0f, 0.034f, 0.087f), new Vector3(0f, -0.006f, 0.097f), 0.0058f, kind == CharacterKind.Player4 ? 0.0082f : 0.0092f, 6), kind, "Nose"), kit.Skin, Vector3.zero);
             for (int side = -1; side <= 1; side += 2)
             {
@@ -295,7 +275,6 @@ namespace LastGamble.EditorTools
             BuildHair(kit, head, width);
         }
 
-        /// <summary>움푹 꺼진 눈두덩, 튀어나온 눈썹뼈, (마른 사람은) 꺼진 볼.</summary>
         private static Vector3 FaceDeform(Vector3 p, float u, float gaunt)
         {
             float du = u - 0.5f;
@@ -329,7 +308,6 @@ namespace LastGamble.EditorTools
             return p + radial * push;
         }
 
-        /// <summary>머리카락: 얼굴을 가리지 않도록 앞쪽 아래는 머리 속으로 숨긴 모자 모양 + 인물별 뭉치.</summary>
         private static void BuildHair(Kit kit, Transform head, float width)
         {
             CharacterKind kind = kit.Kind;
@@ -355,7 +333,7 @@ namespace LastGamble.EditorTools
                 var radial = new Vector3(p.x, 0f, p.z);
                 if (face || sides || belowNape)
                 {
-                    return new Vector3(p.x * 0.86f, p.y, p.z * 0.86f); // 머리 속으로 숨김
+                    return new Vector3(p.x * 0.86f, p.y, p.z * 0.86f);
                 }
 
                 if (kind == CharacterKind.Player3 || kind == CharacterKind.Protagonist)
@@ -370,10 +348,8 @@ namespace LastGamble.EditorTools
             var parts = new List<(Mesh, Matrix4x4)> { (cap, Matrix4x4.identity) };
             if (kind == CharacterKind.Player2)
             {
-                // 부스스한 곱슬머리 뭉치 (옆·뒤로 어깨 위까지)
                 for (int i = 0; i < 70; i++)
                 {
-                    // 0 = 뒤통수, ±115° = 귀 옆 (얼굴 앞은 비운다). 작은 뭉치를 촘촘히 겹쳐 부스스한 덩어리로
                     float angle = Mathf.Lerp(-118f, 118f, (float)random.NextDouble()) * Mathf.Deg2Rad;
                     float y = Mathf.Lerp(-0.12f, 0.15f, (float)random.NextDouble());
                     float radius = 0.088f + 0.022f * Mathf.InverseLerp(0.15f, -0.12f, y);
@@ -382,7 +358,6 @@ namespace LastGamble.EditorTools
                     parts.Add((MeshKit.Blob("Curl", new Vector3(size, size * 0.85f, size), 7, 5), Matrix4x4.Translate(position)));
                 }
 
-                // 이마 위 앞머리 곱슬
                 for (int i = 0; i < 9; i++)
                 {
                     float x = Mathf.Lerp(-0.07f, 0.07f, i / 8f);
@@ -408,7 +383,6 @@ namespace LastGamble.EditorTools
             MeshKit.Place("Hair", head, Save(MeshKit.Combine("Hair", parts), kind, "Hair"), kit.Hair, Vector3.zero);
         }
 
-        /// <summary>손바닥 + 손가락 4개 + 엄지. bony면 길고 가는 손가락 (사업가·사신).</summary>
         private static void BuildHand(Kit kit, Transform root, string name, Vector3 position, float yaw, float fingerLength, bool ring)
         {
             bool bony = kit.Kind == CharacterKind.Reaper || kit.Kind == CharacterKind.Player4;
@@ -461,9 +435,7 @@ namespace LastGamble.EditorTools
             }
         }
 
-        // ------------------------------------------------------------------ 사신
 
-        /// <summary>후드 단면 (머리 중심 기준, 꼭대기가 뾰족한 두건).</summary>
         private static IReadOnlyList<Ring> HoodRings()
         {
             return new[]
@@ -480,12 +452,10 @@ namespace LastGamble.EditorTools
             };
         }
 
-        /// <summary>후드를 쓴 머리: 어두운 얼굴 속 붉게 빛나는 두 눈 (참고 사진 느낌).</summary>
         private static void BuildHoodedHead(Kit kit, Transform parent, Vector3 headCenter, string prefix)
         {
             Transform head = Empty("Head", parent, headCenter, new Vector3(8f, 0f, 0f)).transform;
 
-            // 위쪽은 막힌 두건, 아래쪽은 얼굴이 뚫린 천 (안쪽도 보이도록 양면)
             var rings = HoodRings();
             var top = new List<Ring>();
             var bottom = new List<Ring>();
@@ -506,13 +476,11 @@ namespace LastGamble.EditorTools
             MeshKit.Place("HoodTop", head, Save(MeshKit.Lathe("HoodTop", top, 24, false, false), CharacterKind.Reaper, prefix + "HoodTop"), kit.Body, Vector3.zero);
             MeshKit.Place("HoodFront", head, Save(MeshKit.Lathe("HoodFront", bottom, 24, false, false, (p, u, v) =>
             {
-                // 얼굴 둘레 천이 조금 앞으로 처지고 울퉁불퉁하게
                 float du = Mathf.Abs(Mathf.Repeat(u, 1f) - 0.5f);
                 float sag = Mathf.SmoothStep(0.2f, 0.12f, du) * 0.015f;
                 return p + new Vector3(0f, -sag, sag) + Vector3.up * ((float)random.NextDouble() - 0.5f) * 0.006f;
             }, 0.62f, 1.38f), CharacterKind.Reaper, prefix + "HoodFront"), kit.Body, Vector3.zero);
 
-            // 어두운 얼굴 (빛을 받지 않는 검은 면) + 붉은 눈
             MeshKit.Place("FaceVoid", head, Save(MeshKit.Blob("FaceVoid", new Vector3(0.085f, 0.11f, 0.075f), 12, 8), CharacterKind.Reaper, prefix + "FaceVoid"), kit.Void, new Vector3(0f, -0.01f, 0.025f), castShadows: false);
             for (int side = -1; side <= 1; side += 2)
             {
@@ -520,12 +488,10 @@ namespace LastGamble.EditorTools
                     new Vector3(side * 0.03f, 0.012f, 0.097f), new Vector3(0f, 0f, side * -12f), castShadows: false);
             }
 
-            // 눈빛이 후드 안쪽을 붉게 물들인다 (가슴까지 비추지 않게 짧게)
             GameObject glow = Empty("EyeLight", head, new Vector3(0f, 0.03f, 0.11f));
             AddLight(glow, LightType.Point, new Color(1f, 0.12f, 0.08f), 0.4f, 0.2f, LightShadows.None);
         }
 
-        /// <summary>앉은 사신 (최종 상대): 넝마 같은 로브, 넓은 소매, 뼈만 남은 손.</summary>
         private static void BuildSeatedReaper(Kit kit, Transform root)
         {
             float w = kit.Width;
@@ -550,7 +516,6 @@ namespace LastGamble.EditorTools
             for (int side = -1; side <= 1; side += 2)
             {
                 string label = side < 0 ? "L" : "R";
-                // 넓은 소매가 레일을 뚫지 않도록 끝을 레일 꼭대기(0.826)보다 위로 (플레이테스트 2차 의견)
                 var path = new List<Vector3>
                 {
                     new Vector3(side * 0.2f * w, S(1.25f), 0.06f),
@@ -565,10 +530,6 @@ namespace LastGamble.EditorTools
             }
         }
 
-        /// <summary>
-        /// 테이블 옆에 서서 진행하는 사신 (딜러): 바닥까지 끌리는 너덜너덜한 로브, 덱을 쥔 두 손.
-        /// 원점은 바닥, +z가 테이블 쪽. 두 손은 (0, 1.0, 0.36) 근처에서 덱을 쥔다.
-        /// </summary>
         public static GameObject BuildReaperDealer(string name, Transform parent, GameArt art)
         {
             Kit kit = GetKit(CharacterKind.Reaper, art);
@@ -586,7 +547,6 @@ namespace LastGamble.EditorTools
                 new Ring(1.48f, 0.1f, 0.085f, 0f, 0.09f),
             }, 26, false, true, (p, u, v) =>
             {
-                // 너덜너덜한 밑단: 들쭉날쭉 올라가고 바깥으로 벌어진다
                 if (v < 0.02f)
                 {
                     float tear = (float)random.NextDouble();
@@ -599,7 +559,6 @@ namespace LastGamble.EditorTools
             MeshKit.Place("Robe", root, Save(robe, CharacterKind.Reaper, "DealerRobe"), kit.Body, Vector3.zero);
             BuildHoodedHead(kit, root, new Vector3(0f, 1.64f, 0.11f), "Dealer");
 
-            // 넓은 소매가 앞으로 모여 두 손이 덱을 쥔다
             for (int side = -1; side <= 1; side += 2)
             {
                 string label = side < 0 ? "L" : "R";
@@ -618,15 +577,12 @@ namespace LastGamble.EditorTools
             return root.gameObject;
         }
 
-        // ------------------------------------------------------------------ 엔딩: 걸어가는 주인공 (뒷모습)
 
-        /// <summary>엔딩 정지 장면: 다시 도박하러 걸어가는 주인공 (카메라 반대쪽 +z를 향해 걷는다).</summary>
         public static GameObject BuildWalkingProtagonist(string name, Transform parent, GameArt art)
         {
             Kit kit = GetKit(CharacterKind.Protagonist, art);
             Transform root = Empty(name, parent, Vector3.zero).transform;
 
-            // 서 있는 자세: 앉은 몸통을 올리고 다리를 아래로
             Transform body = Empty("Body", root, new Vector3(0f, 0.36f, -0.05f)).transform;
             MeshKit.Place("Torso", body, Save(MeshKit.Lathe("Torso", TorsoRings(CharacterKind.Protagonist, 1f), 24, true, true), CharacterKind.Protagonist, "Torso"), kit.Body, Vector3.zero);
             BuildNeckAndHead(kit, body, SeatedHead, new Vector3(10f, 0f, 0f));

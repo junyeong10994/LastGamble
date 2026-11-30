@@ -7,10 +7,6 @@ using UnityEngine.UI;
 
 namespace LastGamble.UI
 {
-    /// <summary>
-    /// 아이템 칸(2개)이 꽉 찼을 때 새로 받은 아이템을 어떻게 할지 고르는 버튼 (플레이테스트 후 추가).
-    /// "라이터 버리고 받기" / "각성제 버리고 받기" / "안 받기". 테이블을 가리지 않도록 화면 아래에 뜬다.
-    /// </summary>
     public sealed class ItemSwapUI : MonoBehaviour
     {
         [SerializeField] private GameObject panel;
@@ -35,7 +31,6 @@ namespace LastGamble.UI
             panel.SetActive(false);
         }
 
-        /// <summary>버릴 아이템(바꾸기) 또는 null(안 받기)을 고를 때까지 기다린다.</summary>
         public IEnumerator WaitForChoice(ItemType incoming, IReadOnlyList<ItemType> options, int slots, Action<ItemType?> onChosen)
         {
             _choiceForButton.Clear();

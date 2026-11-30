@@ -2,15 +2,10 @@ using UnityEngine;
 
 namespace LastGamble.Presentation
 {
-    /// <summary>
-    /// 효과음을 코드로 합성한다 (외부 오디오 파일 없음). 로파이 분위기에 맞게 단순한 사인파·잡음·포락선으로 만든다.
-    /// 나중에 실제 녹음 파일로 바꾸려면 AudioDirector의 클립만 교체하면 된다.
-    /// </summary>
     public static class ProceduralAudio
     {
         public const int SampleRate = 22050;
 
-        /// <summary>낮게 웅웅거리는 앰비언트 드론 (8초 반복, 이음매 없음).</summary>
         public static AudioClip Drone(int seed)
         {
             const float length = 8f;
@@ -21,7 +16,6 @@ namespace LastGamble.Presentation
             for (int i = 0; i < count; i++)
             {
                 float t = i / (float)SampleRate;
-                // 8초 동안 정수 번 진동하는 주파수만 써서 반복 이음매가 튀지 않게 한다
                 float s = 0.5f * Sin(55f, t) + 0.3f * Sin(55.375f, t) + 0.22f * Sin(82.5f, t) + 0.12f * Sin(110.25f, t);
                 s *= 0.65f + 0.35f * Sin(0.125f, t);
                 noise += ((float)random.NextDouble() * 2f - 1f - noise) * 0.02f;
@@ -40,7 +34,6 @@ namespace LastGamble.Presentation
             return Create("Drone", Normalize(data, 0.7f));
         }
 
-        /// <summary>짧은 잡음 터짐 (카드, 촛불 꺼짐 등). lowpass가 작을수록 둔한 소리.</summary>
         public static AudioClip NoiseBurst(string name, int seed, float duration, float decay, float lowpass, float gain)
         {
             int count = (int)(SampleRate * duration);
@@ -59,7 +52,6 @@ namespace LastGamble.Presentation
             return Create(name, Normalize(data, gain));
         }
 
-        /// <summary>부드러운 사인 톤 (심전도 "삐", 촛불 놓는 소리).</summary>
         public static AudioClip Tone(string name, float frequency, float duration, float attack, float release, float gain)
         {
             int count = (int)(SampleRate * duration);
@@ -74,7 +66,6 @@ namespace LastGamble.Presentation
             return Create(name, Normalize(data, gain));
         }
 
-        /// <summary>떨어지는 음높이의 둔탁한 "톡" (촛불·아이템을 내려놓는 소리).</summary>
         public static AudioClip Thump(string name, float startFrequency, float endFrequency, float duration, float gain)
         {
             int count = (int)(SampleRate * duration);
@@ -91,7 +82,6 @@ namespace LastGamble.Presentation
             return Create(name, Normalize(data, gain));
         }
 
-        /// <summary>심장 소리 (쿵-쿵).</summary>
         public static AudioClip Heartbeat()
         {
             const float duration = 0.7f;
@@ -102,7 +92,6 @@ namespace LastGamble.Presentation
             return Create("Heartbeat", Normalize(data, 0.9f));
         }
 
-        /// <summary>사신 대사용 낮게 왜곡된 짧은 소리 (음성 연기 대신, CLAUDE.md 6-5).</summary>
         public static AudioClip DealerVoice(int seed)
         {
             const float duration = 0.75f;
@@ -127,16 +116,12 @@ namespace LastGamble.Presentation
                 float tremolo = 0.6f + 0.4f * Mathf.Sin(2f * Mathf.PI * 11f * t);
                 float envelope = Mathf.Clamp01(t / 0.05f) * Mathf.Clamp01((duration - t) / 0.25f);
                 float s = (saw * 0.8f + noise * 0.6f) * tremolo * envelope;
-                data[i] = (float)System.Math.Tanh(s * 2.5f); // 소프트 클리핑으로 거칠게
+                data[i] = (float)System.Math.Tanh(s * 2.5f);
             }
 
             return Create("DealerVoice" + seed, Normalize(data, 0.75f));
         }
 
-        /// <summary>
-        /// 의자째 어둠 속으로 끌려가는 소리: 처음에 의자가 덜컥 뒤로 밀리는 "쿵", 이어서 의자 다리가 바닥을 긁는
-        /// 덜덜거리는 마찰음이 점점 멀어진다.
-        /// </summary>
         public static AudioClip Drag(int seed)
         {
             const float duration = 2.6f;
@@ -152,9 +137,8 @@ namespace LastGamble.Presentation
                 float white = (float)random.NextDouble() * 2f - 1f;
                 low += (white - low) * 0.3f;
                 lower += (white - lower) * 0.03f;
-                float band = low - lower; // 거친 마찰 대역
+                float band = low - lower;
 
-                // 붙었다 미끄러졌다 하는 덜덜거림 (점점 느려진다)
                 float stutterRate = Mathf.Lerp(16f, 9f, t / duration);
                 float stutter = Mathf.Sin(2f * Mathf.PI * stutterRate * t + 2.5f * Mathf.Sin(2f * Mathf.PI * 1.3f * t)) > -0.2f ? 1f : 0.25f;
                 phase += 2f * Mathf.PI * (540f + 90f * Mathf.Sin(2f * Mathf.PI * 1.7f * t)) / SampleRate;
@@ -163,7 +147,6 @@ namespace LastGamble.Presentation
                 float attack = Mathf.Clamp01((t - 0.12f) / 0.05f);
                 float s = (band * 1.6f * stutter + squeal) * distance * attack;
 
-                // 처음의 덜컥 (낮은 쿵)
                 if (t < 0.3f)
                 {
                     s += Mathf.Sin(2f * Mathf.PI * 52f * t) * Mathf.Exp(-t * 16f) * 1.4f;
@@ -175,9 +158,7 @@ namespace LastGamble.Presentation
             return Create("Drag", Normalize(data, 0.8f));
         }
 
-        // ------------------------------------------------------------------ 리볼버 (CLAUDE.md 6-5)
 
-        /// <summary>총성: 아주 짧은 터짐 + 낮은 쿵 + 방 안에 남는 울림.</summary>
         public static AudioClip Gunshot(int seed)
         {
             const float duration = 1.6f;
@@ -202,7 +183,6 @@ namespace LastGamble.Presentation
             return Create("Gunshot", Normalize(data, 0.95f));
         }
 
-        /// <summary>빈 약실: 공이가 쇠를 때리는 짧은 "딸깍".</summary>
         public static AudioClip DryFire()
         {
             const float duration = 0.12f;
@@ -221,7 +201,6 @@ namespace LastGamble.Presentation
             return Create("DryFire", Normalize(data, 0.8f));
         }
 
-        /// <summary>공이치기를 젖히는 "철컥".</summary>
         public static AudioClip Hammer()
         {
             const float duration = 0.16f;
@@ -241,7 +220,6 @@ namespace LastGamble.Presentation
             return Create("Hammer", Normalize(data, 0.7f));
         }
 
-        /// <summary>실린더가 도는 드르륵 소리 (짧은 딸깍이 점점 느려진다).</summary>
         public static AudioClip CylinderSpin(int seed)
         {
             const float duration = 1.1f;
@@ -261,13 +239,12 @@ namespace LastGamble.Presentation
                 }
 
                 next += interval;
-                interval *= 1.09f; // 점점 느려진다
+                interval *= 1.09f;
             }
 
             return Create("CylinderSpin", Normalize(data, 0.6f));
         }
 
-        /// <summary>쇠붙이 부딪치는 맑은 소리 (총알을 놓거나 약실에 넣을 때). pitch가 높을수록 가볍다.</summary>
         public static AudioClip Clink(string name, float pitch, float duration, float gain)
         {
             int count = (int)(SampleRate * duration);
@@ -283,7 +260,6 @@ namespace LastGamble.Presentation
             return Create(name, Normalize(data, gain));
         }
 
-        /// <summary>총에 맞은 뒤의 이명 (높은 "삐이—"가 천천히 사라진다).</summary>
         public static AudioClip Tinnitus()
         {
             const float duration = 3.5f;
@@ -299,7 +275,6 @@ namespace LastGamble.Presentation
             return Create("Tinnitus", Normalize(data, 0.35f));
         }
 
-        /// <summary>각성제 (드링크병): 뚜껑을 따는 "딸깍-칙" → 꿀꺽꿀꺽 → 심장이 크게 한 번 뛴다.</summary>
         public static AudioClip Stimulant()
         {
             const float duration = 1.5f;
@@ -314,7 +289,6 @@ namespace LastGamble.Presentation
                 low += (white - low) * 0.12f;
                 float s = 0f;
 
-                // 뚜껑: 금속이 비틀리는 짧은 딸깍 + 탄산이 새는 칙
                 if (t < 0.08f)
                 {
                     s += white * Mathf.Exp(-t * 90f) * 0.8f + Mathf.Sin(2f * Mathf.PI * 3100f * t) * Mathf.Exp(-t * 70f) * 0.3f;
@@ -325,7 +299,6 @@ namespace LastGamble.Presentation
                     s += white * 0.25f * Mathf.Exp(-(t - 0.06f) * 9f);
                 }
 
-                // 꿀꺽 두 번 (낮게 꺼지는 소리)
                 foreach (float start in new[] { 0.45f, 0.7f })
                 {
                     float u = t - start;

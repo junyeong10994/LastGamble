@@ -1,20 +1,30 @@
 using System;
 using System.Globalization;
+using LastGamble.Core;
 
 namespace LastGamble.Game
 {
-    /// <summary>
-    /// 실행 인수로 켜는 개발용 옵션. 빌드한 게임을 자동으로 끝까지 돌려 점검할 때 쓴다.
-    /// 예: LastGamble.exe -autoplay -timescale 10 -logFile run.log
-    /// </summary>
     public static class LaunchOptions
     {
         private static bool s_parsed;
         private static bool s_autoPlay;
         private static bool s_mute;
+        private static bool s_sound;
+        private static int? s_seed;
+        private static float s_titleHold;
+        private static float s_demoFast;
+        private static OpponentId? s_startAt;
+
+        public static OpponentId? StartAt
+        {
+            get
+            {
+                Parse();
+                return s_autoPlay ? s_startAt : null;
+            }
+        }
         private static float s_timeScale = 1f;
 
-        /// <summary>-autoplay: 타이틀에서 바로 시작하고 주인공도 AI가 두며, 엔딩 후 종료한다.</summary>
         public static bool AutoPlay
         {
             get
@@ -24,20 +34,42 @@ namespace LastGamble.Game
             }
         }
 
-        /// <summary>
-        /// 소리를 끄는지: -mute 인수, 자동 진행(-autoplay), 배치 모드(명령줄 자동 테스트·캡처)에서는 끈다.
-        /// 에디터에서 직접 플레이할 때는 켜져 있다.
-        /// </summary>
         public static bool Mute
         {
             get
             {
                 Parse();
-                return s_mute || s_autoPlay || UnityEngine.Application.isBatchMode;
+                return s_mute || (s_autoPlay && !s_sound) || UnityEngine.Application.isBatchMode;
             }
         }
 
-        /// <summary>-timescale N: 게임 속도 배율.</summary>
+        public static int? Seed
+        {
+            get
+            {
+                Parse();
+                return s_seed;
+            }
+        }
+
+        public static float TitleHold
+        {
+            get
+            {
+                Parse();
+                return s_titleHold;
+            }
+        }
+
+        public static float DemoFast
+        {
+            get
+            {
+                Parse();
+                return s_autoPlay ? s_demoFast : 0f;
+            }
+        }
+
         public static float TimeScale
         {
             get
@@ -65,6 +97,30 @@ namespace LastGamble.Game
                 else if (args[i] == "-mute")
                 {
                     s_mute = true;
+                }
+                else if (args[i] == "-sound")
+                {
+                    s_sound = true;
+                }
+                else if (args[i] == "-seed" && i + 1 < args.Length &&
+                         int.TryParse(args[i + 1], NumberStyles.Integer, CultureInfo.InvariantCulture, out int seed))
+                {
+                    s_seed = seed;
+                }
+                else if (args[i] == "-startat" && i + 1 < args.Length &&
+                         Enum.TryParse(args[i + 1], true, out OpponentId startAt))
+                {
+                    s_startAt = startAt;
+                }
+                else if (args[i] == "-demofast" && i + 1 < args.Length &&
+                         float.TryParse(args[i + 1], NumberStyles.Float, CultureInfo.InvariantCulture, out float fast) && fast > 1f)
+                {
+                    s_demoFast = fast;
+                }
+                else if (args[i] == "-titlehold" && i + 1 < args.Length &&
+                         float.TryParse(args[i + 1], NumberStyles.Float, CultureInfo.InvariantCulture, out float hold) && hold > 0f)
+                {
+                    s_titleHold = hold;
                 }
                 else if (args[i] == "-timescale" && i + 1 < args.Length &&
                          float.TryParse(args[i + 1], NumberStyles.Float, CultureInfo.InvariantCulture, out float value) && value > 0f)

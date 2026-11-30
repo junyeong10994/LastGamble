@@ -8,11 +8,6 @@ using UnityEngine.InputSystem;
 
 namespace LastGamble.Tools
 {
-    /// <summary>
-    /// FPS 측정 (CLAUDE.md 9장 6번): F9로 기록을 시작/정지하면 평균 FPS와 1% Low를 계산해 CSV로 저장한다.
-    /// 실행 인수 -fpslog N 을 주면 게임 시작 N초 뒤부터 30초 동안 자동으로 기록한다.
-    /// 저장 위치: 실행 파일 옆 FpsLogs 폴더 (에디터에서는 프로젝트 폴더의 FpsLogs). 측정 환경(CPU/GPU/RAM/해상도)도 함께 적는다.
-    /// </summary>
     public sealed class FpsLogger : MonoBehaviour
     {
         [SerializeField] private Key toggleKey = Key.F9;
@@ -27,7 +22,6 @@ namespace LastGamble.Tools
 
         public bool IsRecording => _recording;
 
-        /// <summary>마지막 측정 결과 한 줄 요약.</summary>
         public string LastResult => _lastResult;
 
         private void Start()
@@ -96,7 +90,7 @@ namespace LastGamble.Tools
 
             double averageFps = _frameTimes.Count / total;
             var sorted = new List<float>(_frameTimes);
-            sorted.Sort((a, b) => b.CompareTo(a)); // 느린 프레임부터
+            sorted.Sort((a, b) => b.CompareTo(a));
             int slowCount = Mathf.Max(1, sorted.Count / 100);
             double slowTotal = 0;
             for (int i = 0; i < slowCount; i++)

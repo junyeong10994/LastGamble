@@ -3,17 +3,12 @@ using System.Collections.Generic;
 
 namespace LastGamble.Core
 {
-    /// <summary>숫자 카드의 색.</summary>
     public enum CardColor
     {
         White = 0,
         Black = 1,
     }
 
-    /// <summary>
-    /// 숫자와 색이 정해진 카드 앞면.
-    /// 족보 판정에서 사신 카드에 대입한 숫자·색도 이 값으로 표현한다.
-    /// </summary>
     public readonly struct CardFace : IEquatable<CardFace>
     {
         public CardFace(int number, CardColor color)
@@ -62,10 +57,6 @@ namespace LastGamble.Core
         }
     }
 
-    /// <summary>
-    /// 덱의 카드 한 장. 전체 22장 = 흰색 1~10, 검은색 1~10, 사신 카드(와일드) 2장.
-    /// 같은 카드는 항상 같은 인스턴스이므로 참조 비교와 값 비교의 결과가 같다.
-    /// </summary>
     public sealed class Card : IEquatable<Card>
     {
         public const int MinNumber = 1;
@@ -85,19 +76,14 @@ namespace LastGamble.Core
             Color = IsReaper || id < MaxNumber ? CardColor.White : CardColor.Black;
         }
 
-        /// <summary>0~9: 흰색 1~10, 10~19: 검은색 1~10, 20~21: 사신 카드.</summary>
         public int Id { get; }
 
-        /// <summary>사신 카드(와일드 카드)인지.</summary>
         public bool IsReaper { get; }
 
-        /// <summary>숫자 1~10. 사신 카드는 0.</summary>
         public int Number { get; }
 
-        /// <summary>색. 사신 카드에는 의미가 없으므로 IsReaper를 먼저 확인한다.</summary>
         public CardColor Color { get; }
 
-        /// <summary>숫자 카드의 앞면. 사신 카드에서 읽으면 예외.</summary>
         public CardFace Face
         {
             get
@@ -111,7 +97,6 @@ namespace LastGamble.Core
             }
         }
 
-        /// <summary>표시용 한국어 이름. 예: "흰 5", "검 10", "사신".</summary>
         public string DisplayName
         {
             get
@@ -125,7 +110,6 @@ namespace LastGamble.Core
             }
         }
 
-        /// <summary>전체 22장 (Id 순서).</summary>
         public static IReadOnlyList<Card> All => s_all;
 
         public static Card Of(int number, CardColor color)
@@ -148,7 +132,6 @@ namespace LastGamble.Core
             return Of(number, CardColor.Black);
         }
 
-        /// <summary>사신 카드. index는 0 또는 1 (두 장을 구분할 때만 의미 있음).</summary>
         public static Card Reaper(int index = 0)
         {
             if (index < 0 || index >= ReaperCount)

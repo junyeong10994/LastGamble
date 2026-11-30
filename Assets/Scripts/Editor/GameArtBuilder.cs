@@ -7,7 +7,6 @@ using UnityEngine;
 
 namespace LastGamble.EditorTools
 {
-    /// <summary>빌더가 만든 머티리얼·에셋 묶음.</summary>
     internal sealed class GameArt
     {
         public Material Lit;
@@ -35,7 +34,6 @@ namespace LastGamble.EditorTools
         public Material Smoke;
         public CardArt CardArt;
 
-        // 포커 테이블·조명 (플레이테스트 후 교체)
         public Material Felt;
         public Material RailLeather;
         public Material TableWood;
@@ -44,9 +42,6 @@ namespace LastGamble.EditorTools
         public Material LampInner;
     }
 
-    /// <summary>
-    /// 로파이 텍스처(PNG)와 URP 머티리얼을 만든다. 이미 있으면 같은 파일을 갱신하므로 GUID(참조)가 유지된다.
-    /// </summary>
     internal static class GameArtBuilder
     {
         public const string MaterialsDir = "Assets/Art/Materials";
@@ -112,7 +107,6 @@ namespace LastGamble.EditorTools
             return art;
         }
 
-        /// <summary>앞뒷면을 모두 그리는 머티리얼 (얇은 천: 후드, 옷자락).</summary>
         internal static Material DoubleSided(Material material)
         {
             material.SetFloat("_Cull", 0f);
@@ -121,7 +115,6 @@ namespace LastGamble.EditorTools
             return material;
         }
 
-        /// <summary>텍스처를 입힌 Lit 머티리얼 (캐릭터 빌더용).</summary>
         internal static Material TexturedLit(string name, Texture2D texture, float smoothness = 0.15f, Color? tint = null)
         {
             return Lit(name, tint ?? Color.white, smoothness, texture);
@@ -137,7 +130,6 @@ namespace LastGamble.EditorTools
             return Unlit(name, color);
         }
 
-        /// <summary>반투명 연기 파티클 머티리얼 (URP Particles/Unlit, 알파 블렌딩).</summary>
         private static Material SmokeMaterial(Texture2D texture)
         {
             Shader shader = Shader.Find("Universal Render Pipeline/Particles/Unlit") ?? throw new InvalidOperationException("URP Particles/Unlit 셰이더를 찾을 수 없다.");
@@ -199,7 +191,6 @@ namespace LastGamble.EditorTools
             return material;
         }
 
-        /// <summary>어두운 곳에서도 카드가 읽히도록 약하게 스스로 빛나는 머티리얼 (_EMISSION 변형이 빌드에 포함되게 에셋으로 둔다).</summary>
         private static Material Emissive(string name, Color emission)
         {
             Material material = Lit(name, Color.white, 0.1f);

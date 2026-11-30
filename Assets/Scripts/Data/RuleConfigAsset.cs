@@ -3,10 +3,6 @@ using UnityEngine;
 
 namespace LastGamble.Data
 {
-    /// <summary>
-    /// "총알 룰렛" 규칙 수치 (CLAUDE.md 4-2, 4-5). 에디터에서 바로 바꿀 수 있다 (Assets/Data/RuleConfig.asset).
-    /// 촛불 = 목숨, 총알 = 판돈. 실린더는 6칸으로 고정.
-    /// </summary>
     [CreateAssetMenu(menuName = "Last Gamble/Rule Config", fileName = "RuleConfig")]
     public sealed class RuleConfigAsset : ScriptableObject
     {

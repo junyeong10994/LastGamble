@@ -4,10 +4,6 @@ using UnityEngine;
 
 namespace LastGamble.Data
 {
-    /// <summary>
-    /// 상대 AI 성향 (CLAUDE.md 5-2, 5-3). 에디터에서 바로 조정할 수 있도록 에셋으로 둔다 (Assets/Data/AI).
-    /// 조정 이력은 DEVLOG.md에 "초기값 → 조정값 → 근거"로 남긴다.
-    /// </summary>
     [CreateAssetMenu(menuName = "Last Gamble/AI Profile", fileName = "AI_")]
     public sealed class AIProfile : ScriptableObject
     {
@@ -62,7 +58,6 @@ namespace LastGamble.Data
             foldThreshold, raiseThreshold, bluffProbability, reserveMin, reserveMax, finishWhenTargetLow,
             potFoldStep, potFoldMax, reRaiseMargin, lighterMaxCandles, stimulantMinLoad);
 
-        /// <summary>기획서 초기값으로 되돌린다 (빌더가 새 에셋을 만들 때 사용).</summary>
         public void ResetToDesignDefaults(OpponentId id)
         {
             opponent = id;

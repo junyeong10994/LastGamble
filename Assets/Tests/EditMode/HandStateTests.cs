@@ -5,15 +5,11 @@ using NUnit.Framework;
 
 namespace LastGamble.Tests
 {
-    /// <summary>한 판 (CLAUDE.md 4-4, 총알 룰렛): 배분 → 베팅 → 공용 카드 → 베팅 → 쇼다운 → 발사 → 총알 지급.</summary>
     public class HandStateTests
     {
         private const Seat P = Seat.Player;
         private const Seat O = Seat.Opponent;
 
-        /// <summary>
-        /// 선=주인공일 때 배분 순서: 주인공, 상대, 주인공, 상대, 그다음 공용 카드.
-        /// </summary>
         private static HandState NewHand(Seat first, bool reaperRule, params Card[] deckTopFirst)
         {
             return NewHand(first, reaperRule, 5, 5, null, deckTopFirst);
@@ -26,7 +22,6 @@ namespace LastGamble.Tests
             return new HandState(first, candles, bullets, Deck.FromTopDown(deckTopFirst), reaperRule, items, RuleConfig.Default);
         }
 
-        /// <summary>주인공 W3·W4 + 공용 W5 = 촛불 행렬, 상대 B1·B8 = 없음 → 주인공 승리.</summary>
         private static HandState PlayerWinsHand(int playerBullets = 5, int opponentBullets = 5, ItemInventory items = null)
         {
             return NewHand(P, false, playerBullets, opponentBullets, items, Card.White(3), Card.Black(1), Card.White(4), Card.Black(8), Card.White(5));
@@ -40,11 +35,11 @@ namespace LastGamble.Tests
 
         private static void PlayToShowdown(HandState hand)
         {
-            hand.Advance(); // 배분
+            hand.Advance();
             CheckCheck(hand);
-            hand.Advance(); // 공용 카드
+            hand.Advance();
             CheckCheck(hand);
-            hand.Advance(); // 쇼다운
+            hand.Advance();
         }
 
         [Test]
@@ -66,7 +61,7 @@ namespace LastGamble.Tests
             Card c0 = Card.White(1), c1 = Card.Black(2), c2 = Card.White(3), c3 = Card.Black(4);
             HandState hand = NewHand(O, false, c0, c1, c2, c3, Card.White(9));
 
-            hand.Advance(); // 배분
+            hand.Advance();
 
             Assert.That(hand.Phase, Is.EqualTo(HandPhase.FirstBetting));
             Assert.That(hand.GetHoleCards(O), Is.EqualTo(new[] { c0, c2 }));
@@ -127,8 +122,8 @@ namespace LastGamble.Tests
             HandState hand = NewHand(P, false, Card.White(1), Card.White(2), Card.White(3), Card.White(4), Card.Black(9));
             hand.Advance();
 
-            hand.Bet(P, BetAction.Raise); // P 1발
-            hand.Bet(O, BetAction.Raise); // O 2발
+            hand.Bet(P, BetAction.Raise);
+            hand.Bet(O, BetAction.Raise);
             hand.Bet(P, BetAction.Fold);
 
             Assert.That(hand.IsAwaitingShot, Is.True, "포기해도 이긴 쪽은 쏠지 고른다");
@@ -395,7 +390,7 @@ namespace LastGamble.Tests
             HandState hand = PlayerWinsHand(6, 5, items);
             hand.Candles.Extinguish(O);
             hand.Candles.Extinguish(O);
-            hand.Candles.Extinguish(O); // 상대 촛불 1개
+            hand.Candles.Extinguish(O);
             PlayToShowdown(hand);
             hand.UseItem(P, ItemType.Stimulant, null);
 
@@ -408,7 +403,6 @@ namespace LastGamble.Tests
         [Test]
         public void Showdown_Tie_ReturnsBullets_NoShot()
         {
-            // 주인공 W2, B3 / 상대 B2, W3 / 공용 W4 → 둘 다 행렬, 합 9
             HandState hand = NewHand(P, false, Card.White(2), Card.Black(2), Card.Black(3), Card.White(3), Card.White(4));
             hand.Advance();
             CheckCheck(hand);

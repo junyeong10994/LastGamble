@@ -4,32 +4,23 @@ using static LastGamble.EditorTools.BuildUtil;
 
 namespace LastGamble.EditorTools
 {
-    /// <summary>
-    /// 타원형(스타디움) 포커 테이블과 매달린 조명 (플레이테스트 피드백: 참고 사진 느낌으로, 더 어둡고 칙칙하게).
-    /// 녹색 펠트(얼룩·담뱃불 자국·흐릿한 경기선), 낡은 가죽 레일, 어두운 나무 옆판, 트레슬(받침대) 다리.
-    /// </summary>
     internal static class TableModelBuilder
     {
-        /// <summary>펠트 가운데 직선 구간의 절반 길이 (x).</summary>
         public const float HalfStraight = 0.32f;
 
-        /// <summary>펠트 양 끝 반원의 반지름 (= 펠트의 z 반폭).</summary>
         public const float Radius = 0.55f;
 
         public const float RailRadius = 0.042f;
 
-        /// <summary>펠트 영역 (x, z). 펠트 텍스처 좌표의 기준.</summary>
         public static Rect FeltBounds => new Rect(-(HalfStraight + Radius), -Radius, 2f * (HalfStraight + Radius), 2f * Radius);
 
         public static Transform Build(Transform parent, GameArt art, float surfaceY)
         {
             Transform table = Empty("Table", parent, Vector3.zero).transform;
 
-            // 펠트 (카드·촛불이 놓이는 면)
             List<Vector3> felt = MeshKit.StadiumOutline(HalfStraight, Radius, surfaceY - 0.0012f, 18);
             MeshKit.Place("Felt", table, MeshKit.Save(MeshKit.FlatPolygon("Table_Felt", felt, FeltBounds), "Table_Felt"), art.Felt, Vector3.zero, castShadows: false);
 
-            // 가죽 레일 (가장자리를 두른 둥근 쿠션)
             float railY = surfaceY + 0.016f;
             List<Vector3> railPath = MeshKit.StadiumOutline(HalfStraight, Radius + 0.034f, railY, 18);
             var railRadii = new List<float>();
@@ -40,7 +31,6 @@ namespace LastGamble.EditorTools
 
             MeshKit.Place("Rail", table, MeshKit.Save(MeshKit.Tube("Table_Rail", railPath, railRadii, 10, false, false, true, 18f), "Table_Rail"), art.RailLeather, Vector3.zero);
 
-            // 레일 위 놋쇠 컵받침 (빛바랜 동그라미)
             float railTop = railY + RailRadius - 0.004f;
             Mesh disc = MeshKit.Save(MeshKit.Lathe("Table_Holder", new[]
             {
@@ -58,14 +48,12 @@ namespace LastGamble.EditorTools
                 MeshKit.Place("CupHolder" + i, table, disc, art.Brass, p, castShadows: false);
             }
 
-            // 옆판과 밑판
             float apronBottom = surfaceY - 0.085f;
             List<Vector3> apron = MeshKit.StadiumOutline(HalfStraight, Radius + 0.03f, 0f, 18);
             MeshKit.Place("Apron", table, MeshKit.Save(MeshKit.Wall("Table_Apron", apron, railY, apronBottom, 3f), "Table_Apron"), art.TableWood, Vector3.zero);
             List<Vector3> under = MeshKit.StadiumOutline(HalfStraight, Radius + 0.03f, apronBottom, 18);
             MeshKit.Place("Underside", table, MeshKit.Save(MeshKit.FlatPolygon("Table_Underside", under, FeltBounds, true), "Table_Underside"), art.TableWood, Vector3.zero);
 
-            // 트레슬 다리 두 개 + 가로대
             float legTop = apronBottom;
             for (int side = -1; side <= 1; side += 2)
             {
@@ -79,10 +67,6 @@ namespace LastGamble.EditorTools
             return table;
         }
 
-        /// <summary>
-        /// 테이블 위에 낮게 매달린 조명 (플레이테스트 피드백: 조명을 내려 화면 위쪽에 살짝 보이게).
-        /// 갓 아랫단이 shadeBottomY에 오고, 그 아래로 스포트라이트가 테이블을 비춘다.
-        /// </summary>
         public static Light BuildLamp(Transform parent, GameArt art, Vector3 position, float shadeBottomY, out GameObject lampRoot)
         {
             Transform lamp = Empty("Lamp", parent, new Vector3(position.x, shadeBottomY, position.z)).transform;
@@ -100,7 +84,6 @@ namespace LastGamble.EditorTools
             };
             MeshKit.Place("Shade", lamp, MeshKit.Save(MeshKit.Lathe("Lamp_Shade", shadeRings, 20, false, true), "Lamp_Shade"), art.LampShade, Vector3.zero);
 
-            // 갓 안쪽: 전구 빛을 받아 따뜻하게 빛나는 면 (바깥보다 약간 작게, 안쪽을 본다)
             var innerRings = new MeshKit.Ring[shadeRings.Length];
             for (int i = 0; i < shadeRings.Length; i++)
             {
@@ -123,9 +106,7 @@ namespace LastGamble.EditorTools
             return spotLight;
         }
 
-        // ------------------------------------------------------------------ 텍스처
 
-        /// <summary>어둡고 칙칙한 녹색 펠트: 얼룩, 담뱃불 자국, 촛농, 흐릿한 경기선과 카드 자리.</summary>
         public static Texture2D PaintFelt()
         {
             const int w = 256;
@@ -140,7 +121,6 @@ namespace LastGamble.EditorTools
                 Mathf.RoundToInt((x - bounds.xMin) / bounds.width * (w - 1)),
                 Mathf.RoundToInt((z - bounds.yMin) / bounds.height * (h - 1)));
 
-            // 흐릿한 경기선 (안쪽 타원)
             Color32 line = PaintKit.C(78, 92, 58);
             List<Vector3> track = MeshKit.StadiumOutline(HalfStraight, Radius - 0.17f, 0f, 60);
             for (int i = 0; i < track.Count; i++)
@@ -152,7 +132,6 @@ namespace LastGamble.EditorTools
                 paint.Line(pa.x, pa.y, pb.x, pb.y, line, paint.Range(0.35f, 0.6f));
             }
 
-            // 카드 자리 (주인공·상대·공용 카드) — 거의 지워진 사각형
             void Box(float cx, float cz, float halfW, float halfH)
             {
                 Vector2Int p0 = ToPixel(cx - halfW, cz - halfH);
@@ -167,7 +146,6 @@ namespace LastGamble.EditorTools
             Box(0f, 0.3f, 0.15f, 0.095f);
             Box(0f, 0f, 0.065f, 0.085f);
 
-            // 술·피 얼룩, 담뱃불 자국, 촛농
             for (int i = 0; i < 7; i++)
             {
                 Vector2Int p = ToPixel(paint.Range(bounds.xMin + 0.15f, bounds.xMax - 0.15f), paint.Range(bounds.yMin + 0.1f, bounds.yMax - 0.1f));
@@ -190,7 +168,6 @@ namespace LastGamble.EditorTools
                 }
             }
 
-            // 가장자리일수록 더 낡고 어둡게
             for (int y = 0; y < h; y++)
             {
                 for (int x = 0; x < w; x++)
@@ -207,7 +184,6 @@ namespace LastGamble.EditorTools
             return paint.ToTexture("Felt");
         }
 
-        /// <summary>갈라지고 닳은 검붉은 가죽 (레일).</summary>
         public static Texture2D PaintRailLeather()
         {
             var paint = new PaintKit(64, 32, 707);

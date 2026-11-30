@@ -3,9 +3,6 @@ using System.Collections.Generic;
 
 namespace LastGamble.Core
 {
-    /// <summary>
-    /// 족보 판정 결과. (족보, 숫자 합) 순서로 비교한다.
-    /// </summary>
     public readonly struct HandValue : IComparable<HandValue>
     {
         private readonly CardFace[] _faces;
@@ -19,15 +16,10 @@ namespace LastGamble.Core
 
         public HandRank Rank { get; }
 
-        /// <summary>3장의 숫자 합 (사신 카드는 대입된 숫자). 같은 족보끼리 동점을 가를 때 쓴다.</summary>
         public int Sum { get; }
 
-        /// <summary>
-        /// 판정에 쓰인 3장의 앞면. 입력한 카드 순서와 같고, 사신 카드 자리에는 대입된 숫자·색이 들어 있다.
-        /// </summary>
         public IReadOnlyList<CardFace> Faces => _faces ?? Array.Empty<CardFace>();
 
-        /// <summary>양수면 이 패가 강하고, 0이면 완전히 동점(판돈을 반씩 나눔).</summary>
         public int CompareTo(HandValue other)
         {
             int byRank = ((int)Rank).CompareTo((int)other.Rank);
@@ -60,11 +52,6 @@ namespace LastGamble.Core
         }
     }
 
-    /// <summary>
-    /// 족보 판정 (내 카드 2장 + 공용 카드 1장 = 3장). CLAUDE.md 4-6.
-    /// 사신 카드는 가능한 모든 숫자(1~10)·색 조합을 대입해 (족보, 숫자 합)이 가장 높은 경우로 판정한다.
-    /// 사신 카드는 이미 나온 카드와 같은 숫자·색이어도 된다.
-    /// </summary>
     public static class HandEvaluator
     {
         public const int HandSize = 3;
@@ -129,7 +116,6 @@ namespace LastGamble.Core
             return Evaluate(cards[0], cards[1], cards[2]);
         }
 
-        /// <summary>숫자·색이 모두 정해진 3장의 족보.</summary>
         public static HandRank RankOf(CardFace a, CardFace b, CardFace c)
         {
             int low = a.Number;
@@ -151,7 +137,7 @@ namespace LastGamble.Core
             }
 
             bool trips = low == high;
-            bool straight = mid == low + 1 && high == mid + 1; // 순환하지 않는다 (9-10-1은 행렬 아님)
+            bool straight = mid == low + 1 && high == mid + 1;
             bool flush = a.Color == b.Color && b.Color == c.Color;
             bool pair = low == mid || mid == high;
 
@@ -183,7 +169,6 @@ namespace LastGamble.Core
             return HandRank.None;
         }
 
-        /// <summary>a가 이기면 양수, b가 이기면 음수, 완전히 동점이면 0.</summary>
         public static int Compare(HandValue a, HandValue b)
         {
             return a.CompareTo(b);

@@ -3,10 +3,6 @@ using UnityEngine;
 
 namespace LastGamble.UI
 {
-    /// <summary>
-    /// 한국어가 들어 있는 OS 글꼴을 찾아 UI 글꼴로 쓴다 (Windows: 맑은 고딕).
-    /// 프로젝트에 별도 글꼴 파일을 넣지 않아도 한글이 깨지지 않게 하기 위함이다.
-    /// </summary>
     public static class UIFonts
     {
         private static readonly string[] Candidates =

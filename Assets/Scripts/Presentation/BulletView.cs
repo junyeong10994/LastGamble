@@ -4,18 +4,12 @@ using UnityEngine;
 
 namespace LastGamble.Presentation
 {
-    /// <summary>
-    /// 테이블 위 총알 한 발 (= 판돈, CLAUDE.md 6-2). 각자 앞에 세워 두고, 베팅하면 테이블 가운데로 눕혀 옮긴다.
-    /// 기본 도형(놋쇠 탄피 + 구리 탄두)으로 만든다.
-    /// </summary>
     public sealed class BulletView : MonoBehaviour
     {
         public const float Height = 0.03f;
 
-        /// <summary>판에 이 총알을 건 자리 (판돈에 있을 때만 의미 있음).</summary>
         public Seat? Origin { get; set; }
 
-        /// <param name="tint">색을 입힌 머티리얼을 돌려주는 함수 (머티리얼을 공유해 개수를 줄인다)</param>
         public static BulletView Create(Transform parent, Func<Color, float, Material> tint)
         {
             var root = new GameObject("Bullet");
@@ -29,7 +23,6 @@ namespace LastGamble.Presentation
             return view;
         }
 
-        /// <summary>판돈 자리에 눕힌 자세 (탄두가 한쪽을 향하게).</summary>
         public static Quaternion LyingRotation(float yaw)
         {
             return Quaternion.Euler(0f, yaw, 90f);

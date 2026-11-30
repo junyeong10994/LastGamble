@@ -6,13 +6,11 @@ using NUnit.Framework;
 
 namespace LastGamble.Tests
 {
-    /// <summary>아이템 (CLAUDE.md 4-8, 총알 룰렛): 담배 30% / 각성제 50% / 라이터 20%, 칸 2개, 종류별로 한 판에 1번.</summary>
     public class ItemTests
     {
         private const Seat P = Seat.Player;
         private const Seat O = Seat.Opponent;
 
-        /// <summary>주인공 W3·W4 + 공용 W5 = 촛불 행렬, 상대 B1·B8 → 주인공 승리 (선 = 주인공).</summary>
         private static HandState NewHand(ItemInventory items, int candles = 4, int bullets = 6)
         {
             var ledger = new CandleLedger(candles, candles);
@@ -51,7 +49,6 @@ namespace LastGamble.Tests
             }
         }
 
-        // ------------------------------------------------------------------ 설정·보유
 
         [Test]
         public void Config_DefaultChances_MatchDesign()
@@ -152,7 +149,6 @@ namespace LastGamble.Tests
             Assert.That(retry.Items.Get(P).Count, Is.EqualTo(0));
         }
 
-        // ------------------------------------------------------------------ 쓰는 때
 
         [Test]
         public void BettingItems_OnlyOnOwnTurn_DuringBetting()
@@ -207,7 +203,6 @@ namespace LastGamble.Tests
             Assert.That(hand.CanUseItem(P, ItemType.Cigarette), Is.False);
         }
 
-        // ------------------------------------------------------------------ 라이터
 
         [Test]
         public void Lighter_AllCandlesLit_CannotUse()
@@ -246,7 +241,6 @@ namespace LastGamble.Tests
             Assert.That(candles.CanRelight(O), Is.False);
         }
 
-        // ------------------------------------------------------------------ 담배
 
         [Test]
         public void Cigarette_PeeksOneOfOpponentsHoleCards()
@@ -262,7 +256,6 @@ namespace LastGamble.Tests
             Assert.That(hand.GetPeekedCard(O), Is.Null);
         }
 
-        // ------------------------------------------------------------------ 각성제
 
         [Test]
         public void Stimulant_NotDuringBetting_OnlyForShooterBeforeFiring()
@@ -327,7 +320,6 @@ namespace LastGamble.Tests
             Assert.Throws<ArgumentOutOfRangeException>(() => Revolver.Load(7, random));
         }
 
-        // ------------------------------------------------------------------ AI 아이템 판단 (CLAUDE.md 5-3)
 
         [Test]
         public void AI_Lighter_OnlyWhenTwoOrFewerCandles()
@@ -394,7 +386,6 @@ namespace LastGamble.Tests
             Assert.That(AIBrain.ChooseSwap(held, new[] { ItemType.Cigarette, ItemType.Stimulant }, ItemType.Lighter, 4, 4), Is.Null, "다치지 않았으면 라이터를 받지 않는다");
         }
 
-        // ------------------------------------------------------------------ 시뮬레이터
 
         [Test]
         public void Simulator_MatchesEnd_WithBulletRoulette()

@@ -4,7 +4,6 @@ using LastGamble.Core;
 
 namespace LastGamble.AI
 {
-    /// <summary>시뮬레이션 한 승부의 기록.</summary>
     public sealed class SimulatedMatch
     {
         public Seat Winner;
@@ -16,21 +15,15 @@ namespace LastGamble.AI
         public readonly int[] ItemsUsed = new int[2];
         public readonly int[] Swaps = new int[2];
 
-        /// <summary>이 자리가 쏜 횟수 / 넣은 총알 합 / 맞혀서 끈 촛불 / 쓴 각성제.</summary>
         public readonly int[] Shots = new int[2];
         public readonly int[] Loaded = new int[2];
         public readonly int[] CandlesHit = new int[2];
         public readonly int[] Stimulants = new int[2];
 
-        /// <summary>포기한 상대에게 쏜 횟수 / 쏠 수 있었지만 쏘지 않은 횟수.</summary>
         public readonly int[] FoldShots = new int[2];
         public readonly int[] FoldShotsDeclined = new int[2];
     }
 
-    /// <summary>
-    /// 화면 없이 AI끼리 승부를 끝까지 진행한다 (CLAUDE.md 9장: AI 대전 시뮬레이터, 밸런스 근거 자료).
-    /// 게임과 같은 Core 규칙(MatchState/HandState)과 같은 AI 판단(AIBrain)을 쓴다. Player 자리도 AI가 둔다.
-    /// </summary>
     public static class MatchSimulator
     {
         public static SimulatedMatch Run(MatchConfig config, AIPersonality playerSeat, AIPersonality opponentSeat, IRandom random, int iterations = 200, ItemConfig itemConfig = null)
@@ -54,7 +47,6 @@ namespace LastGamble.AI
                 HandState hand = match.StartNextHand();
                 record.Hands++;
 
-                // 칸이 꽉 찬 채 받은 아이템: 바꿀지 받지 않을지 (게임과 같은 판단)
                 foreach (ItemGrant grant in match.LastGrants)
                 {
                     if (grant.Kept)
@@ -102,7 +94,6 @@ namespace LastGamble.AI
             AIPersonality personality = actor == Seat.Player ? playerSeat : opponentSeat;
             double equity = HandStrengthEstimator.Estimate(hand.GetHoleCards(actor), hand.Community, hand.GetPeekedCard(actor), random, iterations);
 
-            // 종류가 다르면 한 차례에 여러 개를 쓸 수 있다
             for (int attempt = 0; attempt < 3; attempt++)
             {
                 ItemType? item = AIBrain.ChooseItem(hand.GetUsableItems(actor), hand.Candles.Get(actor), equity, personality, hand.GetPeekedCard(actor) != null);
@@ -143,7 +134,6 @@ namespace LastGamble.AI
             AIPersonality personality = shooter == Seat.Player ? playerSeat : opponentSeat;
             if (hand.IsFoldShot)
             {
-                // 상대가 포기했다: 최대 1발로 쏠지 고른다
                 int foldLoad = AIBrain.ChooseFoldShot(hand.Bullets.Get(shooter), hand.MaxLoad, hand.Candles.Get(shooter.Other()), personality);
                 if (foldLoad <= 0)
                 {
@@ -174,7 +164,6 @@ namespace LastGamble.AI
             record.CandlesHit[(int)shooter] += shot.CandlesLost;
         }
 
-        /// <summary>여러 승부를 돌려 요약한다.</summary>
         public static SimulationSummary RunMany(string name, MatchConfig config, AIPersonality playerSeat, AIPersonality opponentSeat, int matches, int seed, int iterations = 200, ItemConfig itemConfig = null)
         {
             var random = new GameRandom(seed);
@@ -188,7 +177,6 @@ namespace LastGamble.AI
         }
     }
 
-    /// <summary>시뮬레이션 요약 (CSV 한 줄).</summary>
     public sealed class SimulationSummary
     {
         private readonly List<SimulatedMatch> _matches = new List<SimulatedMatch>();
@@ -211,7 +199,6 @@ namespace LastGamble.AI
 
         public double AverageHands => Average(m => m.Hands);
 
-        /// <summary>가장 오래 걸린 승부의 판 수.</summary>
         public int MaxHands
         {
             get
@@ -236,18 +223,14 @@ namespace LastGamble.AI
 
         public double ItemsPerHand(Seat seat) => Ratio(m => m.ItemsUsed[(int)seat], m => m.Hands);
 
-        /// <summary>쏠 때 평균 장전 수.</summary>
         public double AverageLoad(Seat seat) => Ratio(m => m.Loaded[(int)seat], m => m.Shots[(int)seat]);
 
-        /// <summary>쏠 때마다 평균으로 끈 촛불 수.</summary>
         public double CandlesPerShot(Seat seat) => Ratio(m => m.CandlesHit[(int)seat], m => m.Shots[(int)seat]);
 
-        /// <summary>전체 발사 중 맞은 비율 (끈 촛불 ÷ 발사, 각성제로 2개를 끄면 1을 넘을 수 있다).</summary>
         public double CandlesPerShotAll => Ratio(m => m.CandlesHit[0] + m.CandlesHit[1], m => m.Shots[0] + m.Shots[1]);
 
         public double ShotsPerHand => Ratio(m => m.Shots[0] + m.Shots[1], m => m.Hands);
 
-        /// <summary>판당 포기한 상대에게 쏜 횟수 (양쪽 합).</summary>
         public double FoldShotsPerHand => Ratio(m => m.FoldShots[0] + m.FoldShots[1], m => m.Hands);
 
         public static string CsvHeader =>

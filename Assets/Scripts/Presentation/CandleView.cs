@@ -5,7 +5,6 @@ using UnityEngine.Rendering;
 
 namespace LastGamble.Presentation
 {
-    /// <summary>촛불 하나 (몸체 + 불꽃). 테이블 위 실물이 곧 목숨이자 칩이다 (CLAUDE.md 6-2, 11-2).</summary>
     public sealed class CandleView : MonoBehaviour
     {
         public const float BodyHeight = 0.08f;
@@ -17,10 +16,8 @@ namespace LastGamble.Presentation
 
         public bool Lit { get; private set; } = true;
 
-        /// <summary>판돈에 이 촛불을 건 자리 (판돈에 있을 때만 의미 있음).</summary>
         public Seat? Origin { get; set; }
 
-        /// <summary>불꽃 위치 (연기·불빛 연출용).</summary>
         public Vector3 FlamePosition => transform.position + Vector3.up * (BodyHeight + 0.016f);
 
         public static CandleView Create(Transform parent, Material wax, Material flame)
@@ -62,7 +59,6 @@ namespace LastGamble.Presentation
             }
         }
 
-        /// <summary>불꽃이 꺼지고 연기가 피어오른다.</summary>
         public void Extinguish(ParticleSystem smoke)
         {
             if (!Lit)
@@ -78,7 +74,6 @@ namespace LastGamble.Presentation
             }
         }
 
-        /// <summary>다시 불이 붙는다 (작게 번쩍이며).</summary>
         public void Relight()
         {
             if (Lit)

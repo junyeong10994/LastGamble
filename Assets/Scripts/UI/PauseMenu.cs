@@ -5,7 +5,6 @@ using UnityEngine.UI;
 
 namespace LastGamble.UI
 {
-    /// <summary>ESC로 여는 일시정지 메뉴: 계속 / 설정(소리) / 타이틀로 / 종료. 열려 있는 동안 게임 시간을 멈춘다.</summary>
     public sealed class PauseMenu : MonoBehaviour
     {
         public const string TitleSceneName = "Title";
